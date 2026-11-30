@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Cartrack Proposal Generator",
-  "version": "2.0.0",
-  "description": "Cartrack — automação documental para propostas e contratos, com processamento OCR local.",
+  "version": "2.0.7",
+  "description": "Cartrack — gestão de propostas, contratos e automatização documental local",
   "permissions": [
     "storage",
     "downloads",

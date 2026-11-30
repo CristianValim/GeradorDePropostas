@@ -21,20 +21,9 @@
          ================================================== -->
     <header>
 
-        <!-- Logótipo e botão de configuração da assinatura. -->
+        <!-- Identidade visual da extensão. As definições estão disponíveis na navegação. -->
         <div class="brand-row">
-
             <div class="brand">CARTRACK</div>
-
-            <!-- Abre ou fecha a edição dos dados da assinatura. -->
-            <button
-                id="toggleProfile"
-                class="settings-btn"
-                type="button"
-                title="Editar assinatura"
-                aria-label="Editar assinatura"
-            >⚙</button>
-
         </div>
 
         <!-- Identificação da ferramenta. -->
@@ -506,9 +495,9 @@
                 DADOS DO CLIENTE
                 ============================================== -->
 
-            <section class="panel">
+            <section class="panel contract-client-panel">
 
-                <h2>Dados do cliente</h2>
+                <h2>Dados do Cliente</h2>
 
                 <p class="small">
                     Importa os dados disponíveis no CRM ou preenche
@@ -523,94 +512,70 @@
                     ↻ Importar dados do CRM
                 </button>
 
-                <label>
-                    Nome da empresa
+                <div class="contract-data-group">
+                    <h3>Dados da empresa</h3>
 
-                    <input
-                        id="contractCompany"
-                        placeholder="Nome da empresa"
-                    >
-                </label>
+                    <label>
+                        Nome da empresa
+                        <input id="contractCompany" placeholder="Nome da empresa">
+                    </label>
 
-                <label>
-                    NIF
+                    <label>
+                        NIF
+                        <input id="contractNif" inputmode="numeric" placeholder="Número de contribuinte">
+                    </label>
 
-                    <input
-                        id="contractNif"
-                        inputmode="numeric"
-                        placeholder="Número de contribuinte"
-                    >
-                </label>
+                    <label>
+                        Gerente
+                        <input id="contractContact" placeholder="Nome do gerente">
+                    </label>
 
-                <label>
-                    Gerente
+                    <label>
+                        Telefone
+                        <input id="contractPhone" type="tel" placeholder="Número de telefone">
+                    </label>
 
-                    <input
-                        id="contractContact"
-                        placeholder="Nome do gerente"
-                    >
-                </label>
+                    <label>
+                        E-mail
+                        <input id="contractEmail" type="email" placeholder="E-mail">
+                    </label>
+                </div>
 
-                <label>
-                    Telefone
+                <div class="contract-data-group">
+                    <h3>Morada da empresa</h3>
 
-                    <input
-                        id="contractPhone"
-                        type="tel"
-                        placeholder="Número de telefone"
-                    >
-                </label>
+                    <label>
+                        Morada / Rua
+                        <input id="contractStreet" placeholder="Rua, número da porta e apartamento">
+                    </label>
 
-                <label>
-                    E-mail
+                    <label>
+                        Código postal
+                        <input id="contractPostalCode" placeholder="0000-000">
+                    </label>
 
-                    <input
-                        id="contractEmail"
-                        type="email"
-                        placeholder="E-mail"
-                    >
-                </label>
+                    <label>
+                        Localidade
+                        <input id="contractLocality" placeholder="Localidade">
+                    </label>
+                </div>
+
+                <div class="contract-data-group">
+                    <h3>Dados bancários</h3>
+
+                    <label>
+                        IBAN da empresa
+                        <input
+                            id="contractIban"
+                            type="text"
+                            inputmode="text"
+                            autocomplete="off"
+                            placeholder="PT50 0000 0000 0000 0000 0000 0"
+                        >
+                    </label>
+                </div>
 
             </section>
-
-
-
-<!-- ==============================================
-     MORADA DA EMPRESA
-     ============================================== -->
-
-<section class="panel">
-
-    <h2>Morada da empresa</h2>
-
-    <label>
-        Morada / Rua
-
-        <input
-            id="contractStreet"
-            placeholder="Rua, número da porta e apartamento"
-        >
-    </label>
-
-    <label>
-        Código postal
-
-        <input
-            id="contractPostalCode"
-            placeholder="0000-000"
-    >
-    </label>
-
-    <label>
-        Localidade
-
-        <input
-            id="contractLocality"
-        placeholder="Localidade"
-        >
-    </label>
-
-</section>
 
 
     <!-- ==============================================
@@ -662,6 +627,19 @@
         <!-- FIM DA ABA DE CONTRATOS -->
     </main>
 
+
+    <!-- Confirmação interna da extensão para limpar os dados do contrato -->
+    <div id="clearContractConfirm" class="ct-modal-backdrop" hidden>
+        <section class="ct-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="clearContractTitle" aria-describedby="clearContractDescription">
+            <div class="ct-confirm-icon" aria-hidden="true">!</div>
+            <h2 id="clearContractTitle">Limpar dados do contrato?</h2>
+            <p id="clearContractDescription">Tens a certeza de que pretendes limpar todos os dados do contrato? Esta ação não pode ser anulada.</p>
+            <div class="ct-confirm-actions">
+                <button id="cancelClearContract" class="secondary" type="button">Cancelar</button>
+                <button id="confirmClearContract" class="ct-danger-button" type="button">Limpar dados</button>
+            </div>
+        </section>
+    </div>
 
     <!-- ==================================================
          BIBLIOTECAS E SCRIPTS

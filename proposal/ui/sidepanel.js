@@ -581,37 +581,12 @@ async function restore() {
    EDIÇÃO DA ASSINATURA
    ============================================================ */
 
-$("toggleProfile").addEventListener("click", async () => {
-    const editor = $("profileEditor");
-    const opening = editor.hidden;
-
-    if (typeof switchWorkspace === "function") {
-        switchWorkspace(opening ? "settings" : "dashboard");
-    } else {
-        editor.hidden = !editor.hidden;
-    }
-
-    $("toggleProfile").title = opening ? "Fechar edição" : "Editar assinatura";
-    $("toggleProfile").setAttribute("aria-expanded", String(opening));
-
-    if (opening) {
-        await loadProfile();
-        $("profileName").focus();
-    }
-});
-
 $("saveProfile").addEventListener("click", async () => {
     const saved = await saveProfile();
 
     if (saved) {
         $("profileEditor").hidden = true;
         if (typeof switchWorkspace === "function") switchWorkspace("dashboard");
-        $("toggleProfile").title = "Editar assinatura";
-
-        $("toggleProfile").setAttribute(
-            "aria-expanded",
-            "false"
-        );
     }
 });
 
@@ -1110,36 +1085,26 @@ function createEmptyVehicle() {
 }
 
 /* Normaliza a cor do DUA e conserva apenas a primeira cor. */
-function normalizeVehicleColor(value) {
-    const source = String(value || "")
-        .replace(/[|¦]/g, " ")
+function normalizeVehicleColor(color) {
+    let value = String(color || "")
+        .toUpperCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
         .replace(/\s+/g, " ")
         .trim();
 
-    if (!source) return "";
+    // Remove o texto adicional do documento.
+    value = value.replace(/\s+E\s+OUTRAS.*$/i, "");
 
-    const firstColor = source
-        .replace(/\s+E\s+OUTRAS?\b[\s\S]*$/i, "")
-        .split(/[;,/]/)[0]
-        .trim();
+    // Retira o identificador do campo R, se estiver presente.
+    value = value.replace(/^R\s*[:.-]?\s*/i, "");
 
-    const colorRules = [
-        [/\bBRANCO\b/i, "Branco"], [/\bPRETO\b/i, "Preto"],
-        [/\bCINZENTO\b|\bCINZA\b/i, "Cinzento"],
-        [/\bPRATA\b/i, "Prata"], [/\bAZUL\b/i, "Azul"],
-        [/\bVERMELHO\b/i, "Vermelho"], [/\bVERDE\b/i, "Verde"],
-        [/\bAMARELO\b/i, "Amarelo"], [/\bBEGE\b/i, "Bege"],
-        [/\bCASTANHO\b|\bCASTANHA\b/i, "Castanho"],
-        [/\bLARANJA\b/i, "Laranja"], [/\bDOURADO\b/i, "Dourado"],
-        [/\bBORDEAUX\b/i, "Bordeaux"], [/\bROXO\b/i, "Roxo"]
-    ];
+    // Mantém apenas a primeira cor identificada.
+    value = value.split(/[;,/]/)[0].trim();
 
-    for (const [pattern, canonical] of colorRules) {
-        if (pattern.test(firstColor)) return canonical;
-    }
-
-    return firstColor;
+    return value;
 }
+
 
 
 /* ------------------------------------------------------------
@@ -1147,6 +1112,10 @@ function normalizeVehicleColor(value) {
 
    Os dados das viaturas ficam dentro de contractData.vehicles.
    ------------------------------------------------------------ */
+
+function normalizeContractText(value) {
+    return String(value ?? "").trim().toLocaleUpperCase("pt-PT");
+}
 
 async function saveContractData() {
     const { contractData = {} } =
@@ -1156,17 +1125,18 @@ async function saveContractData() {
         const element = $(id);
 
         if (element) {
+            element.value = normalizeContractText(element.value);
             contractData[id] = element.value;
         }
     });
 
     contractData.vehicles = contractVehicles.map(vehicle => ({
         id: vehicle.id,
-        matricula: vehicle.matricula || "",
-        marca: vehicle.marca || "",
-        modelo: vehicle.modelo || "",
-        ano: vehicle.ano || "",
-        cor: vehicle.cor || "",
+        matricula: normalizeContractText(vehicle.matricula),
+        marca: normalizeContractText(vehicle.marca),
+        modelo: normalizeContractText(vehicle.modelo),
+        ano: normalizeContractText(vehicle.ano),
+        cor: normalizeContractText(vehicle.cor),
         duaReview: Boolean(vehicle.duaReview)
     }));
 
@@ -1194,8 +1164,8 @@ function updateVehicleField(vehicleId, field, value) {
     if (!vehicle) return;
 
     vehicle[field] = field === "cor"
-        ? normalizeVehicleColor(value)
-        : value;
+        ? normalizeContractText(normalizeVehicleColor(value))
+        : normalizeContractText(value);
 
     if (field === "matricula" && isValidPortuguesePlate(value)) {
         vehicle.duaReview = false;
@@ -1222,6 +1192,63 @@ function updateVehicleField(vehicleId, field, value) {
    R   = Cor
    ------------------------------------------------------------ */
 
+function normalizeDuaPlateOCR(value) {
+    let plate = String(value || "")
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, "");
+
+    if (plate.length !== 6) {
+        return String(value || "").toUpperCase().trim();
+    }
+
+    // Nos grupos de letras, corrige confusões comuns do OCR.
+    // Exemplo: 25-01-30 -> 25-OI-30
+    const groups = [
+        plate.slice(0, 2),
+        plate.slice(2, 4),
+        plate.slice(4, 6)
+    ];
+
+    const normalizeLetters = group =>
+        group.replace(/0/g, "O").replace(/1/g, "I");
+
+    const normalizeDigits = group =>
+        group.replace(/O/g, "0").replace(/I/g, "1");
+
+    const isLetters = group => /^[A-Z0-9]{2}$/.test(group);
+    const isDigits = group => /^[A-Z0-9]{2}$/.test(group);
+
+    // Avalia as diferentes posições possíveis de letras e números.
+    const formats = [
+        ["D", "L", "D"],
+        ["L", "D", "L"],
+        ["D", "D", "L"],
+        ["L", "L", "D"],
+        ["D", "L", "L"],
+        ["L", "D", "D"]
+    ];
+
+    for (const format of formats) {
+        const candidate = groups.map((group, index) =>
+            format[index] === "L"
+                ? normalizeLetters(group)
+                : normalizeDigits(group)
+        );
+
+        const valid = candidate.every((group, index) =>
+            format[index] === "L"
+                ? /^[A-Z]{2}$/.test(group)
+                : /^\d{2}$/.test(group)
+        );
+
+        if (valid) {
+            return candidate.join("-");
+        }
+    }
+
+    return groups.join("-");
+}
+
 function parseDuaText(text) {
     const source = String(text || "")
         .replace(/\u0000/g, "")
@@ -1243,15 +1270,74 @@ function parseDuaText(text) {
     // Matrícula: aceitar apenas os formatos portugueses conhecidos.
     const plateSource = findLineValue(/^A\s*[.:)\-–]?\s*(.*)$/i) ||
         (source.match(/(?:^|\s)A\s+((?:\d{2}\s*[- ]?\s*[A-Z]{2}\s*[- ]?\s*\d{2}|[A-Z]{2}\s*[- ]?\s*\d{2}\s*[- ]?\s*[A-Z]{2}))(?:\s|$)/im)?.[1] || "");
-    const plateMatch = String(plateSource).toUpperCase().match(
-        /\b(?:\d{2}\s*[- ]?\s*[A-Z]{2}\s*[- ]?\s*\d{2}|[A-Z]{2}\s*[- ]?\s*\d{2}\s*[- ]?\s*[A-Z]{2})\b/
-    );
-    const compactPlate = plateMatch
-        ? plateMatch[0].replace(/[^A-Z0-9]/g, "")
-        : "";
-    const matricula = compactPlate
-        ? compactPlate.match(/.{1,2}/g).join("-")
-        : "";
+
+const plateRaw = String(plateSource).toUpperCase();
+
+// Primeiro tenta encontrar uma matrícula já reconhecida corretamente.
+let plateMatch = plateRaw.match(
+    /\b(?:\d{2}\s*[- ]?\s*[A-Z]{2}\s*[- ]?\s*\d{2}|[A-Z]{2}\s*[- ]?\s*\d{2}\s*[- ]?\s*[A-Z]{2})\b/
+);
+
+let compactPlate = plateMatch
+    ? plateMatch[0].replace(/[^A-Z0-9]/g, "")
+    : "";
+
+// Se o OCR confundiu letras com números, tenta recuperar
+// os formatos portugueses conhecidos.
+if (!compactPlate) {
+    const rawCandidate = plateRaw.match(
+        /\b(?:[A-Z0-9]{2}[\s-]*){3}\b/
+    )?.[0] || "";
+
+    const groups = rawCandidate
+        .replace(/[^A-Z0-9]/g, "")
+        .match(/.{2}/g) || [];
+
+    if (groups.length === 3) {
+        const normalizeLetters = value => value
+            .replace(/0/g, "O")
+            .replace(/1/g, "J");
+
+        const normalizeDigits = value => value
+            .replace(/[OQD]/g, "0")
+            .replace(/[IL|]/g, "1")
+            .replace(/S/g, "5")
+            .replace(/B/g, "8");
+
+        const formats = [
+            ["D", "L", "D"],
+            ["L", "D", "L"],
+            ["D", "D", "L"],
+            ["L", "L", "D"],
+            ["D", "L", "L"],
+            ["L", "D", "D"]
+        ];
+
+        for (const format of formats) {
+            const candidate = groups.map((group, index) =>
+                format[index] === "L"
+                    ? normalizeLetters(group)
+                    : normalizeDigits(group)
+            );
+
+            const valid = candidate.every((group, index) =>
+                format[index] === "L"
+                    ? /^[A-Z]{2}$/.test(group)
+                    : /^\d{2}$/.test(group)
+            );
+
+            if (valid) {
+                compactPlate = candidate.join("");
+                break;
+            }
+        }
+    }
+}
+
+const matricula = compactPlate
+    ? compactPlate.match(/.{2}/g).join("-")
+    : "";
+
 
     // B: data da primeira matrícula. Só aproveita um ano válido.
     const dateValue = findLineValue(/^B\s*[.:)\-–]?\s*(.*)$/i) ||
@@ -1297,7 +1383,20 @@ function parseDuaText(text) {
         .replace(/[|¦].*$/, "")
         .replace(/[^A-Z0-9À-Ý .\-/]/gi, " ")
         .replace(/\s+/g, " ")
-        .trim();
+        .trim()
+        .toUpperCase();
+
+    // Corrige confusões comuns do OCR em modelos alfanuméricos.
+    // Exemplo: R4S0 -> R450.
+    if (/^R\dS\d(?:\s|$)/.test(modelo)) {
+        modelo = modelo.replace(/^R(\d)S(\d).*$/, "R$15$2");
+    }
+
+    // Quando o D.3 começa com um código de modelo,
+    // não aproveitar palavras de outros campos que o OCR misturou.
+    if (/^R\d{3}\b/.test(modelo)) {
+        modelo = modelo.match(/^R\d{3}/)[0];
+    }
     const modelTokens = modelo.split(/\s+/).filter(Boolean);
     const knownWordModels = new Set([
         "CLIO", "MEGANE", "CAPTUR", "KADJAR", "KANGOO", "MASTER", "TRAFIC",
@@ -1322,9 +1421,15 @@ function parseDuaText(text) {
     }
 
     // R: cor. Só aceitar nomes de cores comuns, evitando texto de rodapé.
-    const colorValueRaw = findLineValue(/^R\s*[:.)\-–]?\s*(.*)$/i) ||
-        (source.match(/(?:^|\s)R\s+(.{1,35}?)(?=\s+(?:Z[.]|X[.]|U[.]|V[.]|W[.]|Y[.])|$)/im)?.[1] || "");
-    const colorValue = String(colorValueRaw)
+    // O campo R pode aparecer na mesma linha de O.1 e O.2.
+// Procurar diretamente os nomes de cores depois do identificador R.
+const colorMatch = source.match(
+    /\bR\s*[:.)\-–]?\s*(BRANCO|PRETO|CINZENTO|CINZA|PRATA|AZUL|VERMELHO|VERDE|AMARELO|BEGE|CASTANHO|CASTANHA|LARANJA|DOURADO|BORDEAUX|ROXO)\b/i
+);
+
+const colorValueRaw = colorMatch
+    ? colorMatch[1]
+    : findLineValue(/^R\s*[:.)\-–]?\s*(.*)$/i);    const colorValue = String(colorValueRaw)
         .replace(/\s+E\s+OUTRAS?\b[\s\S]*$/i, "")
         .split(/[;,/]/)[0]
         .trim();
@@ -1367,6 +1472,359 @@ function normalizeVehiclePlate(value) {
         .toUpperCase()
         .replace(/[^A-Z0-9]/g, "");
 }
+
+
+/* ============================================================
+   EXTRATOR UNIVERSAL DE LISTAGENS DE VIATURAS
+
+   Identifica:
+   - Marca
+   - Matrícula
+   - Ano
+   - Mês (opcional)
+   - Modelo / Designação
+   - Cor
+
+   Não depende da ordem das colunas.
+   ============================================================ */
+
+function normalizeListHeader(value) {
+    return String(value || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase();
+}
+
+function normalizeListPlate(value) {
+    const compact = normalizeVehiclePlate(value);
+
+    // Formato antigo: 00-AA-00
+    if (/^\d{2}[A-Z]{2}\d{2}$/.test(compact)) {
+        return compact.replace(/^(\d{2})([A-Z]{2})(\d{2})$/, "$1-$2-$3");
+    }
+
+    // Formato: AA-00-AA
+    if (/^[A-Z]{2}\d{2}[A-Z]{2}$/.test(compact)) {
+        return compact.replace(/^([A-Z]{2})(\d{2})([A-Z]{2})$/, "$1-$2-$3");
+    }
+
+    return compact;
+}
+
+function isVehicleListPlate(value) {
+    const compact = normalizeVehiclePlate(value);
+
+    return /^(?:\d{2}[A-Z]{2}\d{2}|[A-Z]{2}\d{2}[A-Z]{2})$/.test(compact);
+}
+
+function findVehicleListHeader(lines) {
+    const definitions = [
+        { field: "marca", regex: /\bmarca\b/ },
+        { field: "matricula", regex: /\bmatricula\b|\bregisto\b/ },
+        { field: "ano", regex: /\bano\b/ },
+        { field: "mes", regex: /\bmes\b/ },
+        { field: "modelo", regex: /\bmodelo\b|\bdesignacao\b/ },
+        { field: "cor", regex: /\bcor\b/ }
+    ];
+
+    for (let index = 0; index < lines.length; index++) {
+        const original = lines[index];
+        const normalized = normalizeListHeader(original);
+
+        const columns = [];
+
+        for (const definition of definitions) {
+            const match = normalized.match(definition.regex);
+
+            if (match) {
+                columns.push({
+                    field: definition.field,
+                    start: match.index
+                });
+            }
+        }
+
+        const fields = columns.map(column => column.field);
+
+        if (
+            fields.includes("marca") &&
+            fields.includes("matricula") &&
+            fields.includes("ano") &&
+            fields.includes("modelo") &&
+            fields.includes("cor")
+        ) {
+            columns.sort((a, b) => a.start - b.start);
+
+            return {
+                lineIndex: index,
+                columns
+            };
+        }
+    }
+
+    return null;
+}
+
+function extractVehicleListColumns(line, columns) {
+    const values = {};
+
+    columns.forEach((column, index) => {
+        const nextColumn = columns[index + 1];
+
+        const end = nextColumn
+            ? nextColumn.start
+            : line.length;
+
+        values[column.field] = String(
+            line.slice(column.start, end) || ""
+        ).trim();
+    });
+
+    return values;
+}
+
+function parseVehicleListRowFallback(line) {
+    const tokens = String(line || "")
+        .replace(/\t/g, " ")
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
+
+    if (tokens.length < 5) return null;
+
+    const plateIndex = tokens.findIndex(token =>
+        isVehicleListPlate(token)
+    );
+
+    if (plateIndex <= 0) return null;
+
+    const yearIndex = tokens.findIndex((token, index) =>
+        index > plateIndex &&
+        /^(?:19|20)\d{2}$/.test(token)
+    );
+
+    if (yearIndex === -1) return null;
+
+    const marca = tokens.slice(0, plateIndex).join(" ");
+
+    let modelStart = yearIndex + 1;
+
+    // O mês pode aparecer entre o ano e o modelo.
+    if (
+        tokens[modelStart] &&
+        /^(?:[1-9]|1[0-2])$/.test(tokens[modelStart])
+    ) {
+        modelStart++;
+    }
+
+    const remaining = tokens.slice(modelStart);
+
+    if (!marca || remaining.length < 2) return null;
+
+    const cor = remaining[remaining.length - 1];
+    const modelo = remaining.slice(0, -1).join(" ");
+
+    if (!modelo) return null;
+
+    return {
+        marca,
+        matricula: tokens[plateIndex],
+        ano: tokens[yearIndex],
+        modelo,
+        cor
+    };
+}
+
+function parseVehicleListText(text) {
+    const source = String(text || "")
+        .replace(/\u0000/g, "")
+        .replace(/\r\n?/g, "\n")
+        .replace(/\u00a0/g, " ");
+
+    // Não eliminar todos os espaços: a posição das colunas
+    // pode ser importante para interpretar a tabela.
+    const lines = source.split("\n")
+        .map(line => line.trim())
+        .filter(Boolean);
+
+    const header = findVehicleListHeader(lines);
+
+    if (!header) {
+        throw new Error(
+            "Não foi possível identificar os cabeçalhos da listagem. " +
+            "É necessário reconhecer Marca, Matrícula, Ano, Modelo e Cor."
+        );
+    }
+
+    const vehicles = [];
+
+    for (
+        let index = header.lineIndex + 1;
+        index < lines.length;
+        index++
+    ) {
+        const line = lines[index];
+
+        if (/^\[p[aá]gina\s+\d+\]$/i.test(line)) continue;
+
+        let values = extractVehicleListColumns(
+            line,
+            header.columns
+        );
+
+        let matricula = values.matricula || "";
+
+        // Se a leitura por posições não encontrar a matrícula,
+        // tenta interpretar a linha pelos seus elementos.
+        if (!isVehicleListPlate(matricula)) {
+            const fallback = parseVehicleListRowFallback(line);
+
+            if (!fallback) continue;
+
+            values = {
+                ...values,
+                ...fallback
+            };
+
+            matricula = fallback.matricula;
+        }
+
+        if (!isVehicleListPlate(matricula)) continue;
+
+        const year = String(values.ano || "")
+            .match(/\b(?:19|20)\d{2}\b/)?.[0] || "";
+
+        if (!year) continue;
+
+        const vehicle = {
+            marca: normalizeContractText(values.marca),
+            matricula: normalizeListPlate(matricula),
+            ano: year,
+            modelo: normalizeContractText(values.modelo),
+            cor: normalizeContractText(values.cor)
+        };
+
+        // Não importar linhas sem marca ou modelo.
+        if (!vehicle.marca || !vehicle.modelo) continue;
+
+        // Evita duplicados dentro do próprio documento.
+        const existing = vehicles.find(item =>
+            normalizeVehiclePlate(item.matricula) ===
+            normalizeVehiclePlate(vehicle.matricula)
+        );
+
+        if (existing) {
+            for (const field of ["marca", "ano", "modelo", "cor"]) {
+                if (!existing[field] && vehicle[field]) {
+                    existing[field] = vehicle[field];
+                }
+            }
+        } else {
+            vehicles.push(vehicle);
+        }
+    }
+
+    if (!vehicles.length) {
+        throw new Error(
+            "A listagem foi identificada, mas não foram encontradas viaturas completas. " +
+            "Confirma se o PDF tem texto selecionável ou se necessita de OCR."
+        );
+    }
+
+    return vehicles;
+}
+
+
+/* ============================================================
+   IMPORTAR VIATURAS DA LISTAGEM PARA O CONTRATO
+   ============================================================ */
+
+async function handleVehicleListExtracted(event) {
+    const detail = event.detail || {};
+    const text = String(detail.text || "").trim();
+
+    const status = $("aiDocumentStatus");
+    const contractStatus = $("contractStatus");
+
+    if (!text) return;
+
+    try {
+        const extractedVehicles = parseVehicleListText(text);
+
+        let created = 0;
+        let updated = 0;
+
+        for (const candidate of extractedVehicles) {
+            const normalizedPlate = normalizeVehiclePlate(
+                candidate.matricula
+            );
+
+            let vehicle = contractVehicles.find(item =>
+                normalizeVehiclePlate(item.matricula) === normalizedPlate
+            );
+
+            if (vehicle) {
+                updated++;
+            } else {
+                vehicle = createEmptyVehicle();
+                contractVehicles.push(vehicle);
+                created++;
+            }
+
+            // Os dados da listagem passam a ser a referência
+            // para os campos preenchidos nesta importação.
+            for (const field of [
+                "matricula",
+                "marca",
+                "modelo",
+                "ano",
+                "cor"
+            ]) {
+                if (candidate[field]) {
+                    vehicle[field] = normalizeContractText(
+                        field === "cor"
+                            ? normalizeVehicleColor(candidate[field])
+                            : candidate[field]
+                    );
+                }
+            }
+
+            vehicle.duaReview = false;
+        }
+
+        renderContractVehicles();
+
+        await saveContractData();
+
+        if (status) {
+            status.textContent =
+                `Listagem processada: ${extractedVehicles.length} viatura(s) identificada(s). ` +
+                `${created} adicionada(s) e ${updated} atualizada(s).`;
+
+            status.dataset.state = "success";
+        }
+
+        if (contractStatus) {
+            contractStatus.textContent =
+                `${extractedVehicles.length} viatura(s) importada(s) da listagem. ` +
+                "Confirma os dados antes de gerar o contrato.";
+        }
+
+    } catch (error) {
+        console.error(
+            "[Cartrack Listagem] Erro ao importar viaturas:",
+            error
+        );
+
+        if (status) {
+            status.textContent =
+                `Não foi possível importar a listagem: ${error.message}`;
+
+            status.dataset.state = "error";
+        }
+    }
+}
+
 
 function handleDuaExtracted(event) {
     const detail = event.detail || {};
@@ -1420,7 +1878,7 @@ function handleDuaExtracted(event) {
 
             if (!value) continue;
 
-            vehicle[field] = value;
+            vehicle[field] = normalizeContractText(value);
             applied++;
         }
 
@@ -1498,6 +1956,8 @@ function handleDuaExtracted(event) {
 // Ligação em falta: o document-ai.js emite este evento após reconhecer um DUA.
 window.addEventListener("ct:dua-extracted", handleDuaExtracted);
 
+// Receber e importar listagens de viaturas.
+window.addEventListener("ct:vehicle-list-extracted",handleVehicleListExtracted);
 
 /* ------------------------------------------------------------
    AVISOS DE VALIDAÇÃO DOS CAMPOS DA VIATURA
@@ -1625,9 +2085,9 @@ function renderContractVehicles() {
 
             input.type = "text";
             input.placeholder = placeholder;
-            input.value = field === "cor"
+            input.value = normalizeContractText(field === "cor"
                 ? normalizeVehicleColor(vehicle[field])
-                : (vehicle[field] || "");
+                : (vehicle[field] || ""));
 
             input.autocomplete = "off";
 
@@ -1647,6 +2107,14 @@ function renderContractVehicles() {
                 );            }
 
             input.addEventListener("input", () => {
+                const start = input.selectionStart;
+                const end = input.selectionEnd;
+                const upper = normalizeContractText(input.value);
+                if (input.value !== upper) {
+                    input.value = upper;
+                    try { input.setSelectionRange(start, end); } catch (_) {}
+                }
+
                 updateVehicleField(
                     vehicle.id,
                     field,
@@ -1713,18 +2181,18 @@ async function restoreContractData() {
         const element = $(id);
 
         if (element && contractData[id] !== undefined) {
-            element.value = contractData[id];
+            element.value = normalizeContractText(contractData[id]);
         }
     });
 
     contractVehicles = Array.isArray(contractData.vehicles)
         ? contractData.vehicles.map(vehicle => ({
             id: vehicle.id || createVehicleId(),
-            matricula: vehicle.matricula || "",
-            marca: vehicle.marca || "",
-            modelo: vehicle.modelo || "",
-            ano: vehicle.ano || "",
-            cor: normalizeVehicleColor(vehicle.cor || ""),
+            matricula: normalizeContractText(vehicle.matricula),
+            marca: normalizeContractText(vehicle.marca),
+            modelo: normalizeContractText(vehicle.modelo),
+            ano: normalizeContractText(vehicle.ano),
+            cor: normalizeContractText(normalizeVehicleColor(vehicle.cor || "")),
             duaReview: Boolean(vehicle.duaReview)
         }))
         : [];
@@ -1793,6 +2261,13 @@ CONTRACT_FIELDS.forEach(id => {
 
     if (element) {
         element.addEventListener("input", () => {
+            const start = element.selectionStart;
+            const end = element.selectionEnd;
+            const upper = normalizeContractText(element.value);
+            if (element.value !== upper) {
+                element.value = upper;
+                try { element.setSelectionRange(start, end); } catch (_) {}
+            }
             saveContractData().catch(console.error);
         });
     }
@@ -1837,14 +2312,14 @@ async function importContractCRM() {
         }
 
         $("contractCompany").value =
-            normalizeCompanyName(data.company || "");
+            normalizeContractText(normalizeCompanyName(data.company || ""));
 
-        $("contractNif").value = data.nif || "";
+        $("contractNif").value = normalizeContractText(data.nif || "");
         // Dados da Certidão Permanente preenchem contractContact via interface de revisão.
         // A importação do CRM não substitui o campo contact/gerente.
         // $("contractContact").value = data.contact || "";
-        $("contractPhone").value = data.phone || "";
-        $("contractEmail").value = data.email || "";
+        $("contractPhone").value = normalizeContractText(data.phone || "");
+        $("contractEmail").value = normalizeContractText(data.email || "");
 
         // Guarda os campos no objeto contractData.
         await saveContractData();
@@ -2122,7 +2597,10 @@ function switchMainTab(tab) {
     ["startContract", "contracts"]
 ].forEach(([id, view]) => {
     const button = $(id);
-    if (button) button.addEventListener("click", () => switchWorkspace(view));
+    if (button) button.addEventListener("click", () => {
+        switchWorkspace(view);
+        if (id === "tabSettings") loadProfile();
+    });
 });
 
 // Inicia no dashboard; os dados dos módulos continuam a ser restaurados em segundo plano.

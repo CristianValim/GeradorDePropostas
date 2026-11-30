@@ -90,7 +90,9 @@
 
             const tf = form.getTextField(name);
 
-            let text = sanitize(font, raw, multiline);
+            // Todos os dados pessoais/comerciais do contrato são apresentados
+            // em maiúsculas, independentemente da origem (OCR, CRM ou manual).
+            let text = sanitize(font, String(raw ?? "").toLocaleUpperCase("pt-PT"), multiline);
 
             const max = tf.getMaxLength();
 

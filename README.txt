@@ -1,4 +1,4 @@
-# CARTRACK DOCUMENT WORKSPACE — v2.0.0
+# CARTRACK DOCUMENT WORKSPACE — v2.0.3
 
 ## INSTALAÇÃO / ATUALIZAÇÃO
 
@@ -80,9 +80,9 @@ Os dados das propostas e a configuração da assinatura continuam guardados loca
 - Removidos logs que expunham o texto OCR e os campos extraídos da Certidão Permanente.
 - Não foram adicionadas permissões novas ao Manifest V3.
 
-## LIMITAÇÕES CONHECIDAS DA VERSÃO 2.0.0
+## LIMITAÇÕES CONHECIDAS DA VERSÃO 2.0.3
 
-- O comprovativo de IBAN pode ser identificado manualmente na lista, mas a extração automática de titular/IBAN/banco ainda não existe.
+- O comprovativo de IBAN pode ser classificado automaticamente, mas a extração automática de titular/IBAN/banco ainda não existe.
 - O módulo de contratos existente contém um registo e um gerador PDF parcialmente preparados, mas não está ligado à interface. O esquema de campos atual não corresponde integralmente aos campos reais do PDF. Por segurança, esta atualização não ativa uma geração de contratos que poderia preencher campos errados.
 - O template de contrato fornecido é PDF editável; não existe neste pacote um template Word de contrato.
 - A revisão de dados ainda utiliza os campos existentes no formulário do contrato. Não existe ainda um painel unificado de proveniência por campo, comparação entre documentos, nem destaque das zonas de origem.
@@ -90,3 +90,47 @@ Os dados das propostas e a configuração da assinatura continuam guardados loca
 - O dashboard mostra o estado dos módulos, não um histórico persistente de processos individuais.
 
 Os documentos selecionados são processados localmente pelo código da extensão. A lista e os estados dos ficheiros permanecem em memória durante a sessão; os bytes dos documentos não são guardados no chrome.storage.local.
+
+
+## ALTERAÇÕES v2.0.1 — IDENTIDADE CARTRACK E IDENTIFICAÇÃO AUTOMÁTICA
+
+- Acentos visuais da interface uniformizados com o laranja Cartrack, incluindo navegação, botões, foco dos campos e área de carregamento documental.
+- Removido o botão de engrenagem duplicado junto ao logótipo. A edição da assinatura continua acessível através de Configurações.
+- Removido o seletor manual de tipo de documento dos cartões de ficheiros. A classificação é sempre feita automaticamente pelo sistema.
+- Mantidas as ações de ver o original, substituir e remover documentos.
+
+
+## ALTERAÇÕES v2.0.3 — LOCALIDADE E NORMALIZAÇÃO DO CONTRATO
+
+- Corrigida a extração da localidade da Certidão Permanente para remover contactos telefónicos/fax que apareçam na mesma linha (por exemplo, “LISBOA, Tel. ..., Fax.” passa a “LISBOA”).
+- Os campos de empresa, gerente, contacto, telefone, e-mail, morada, código postal e localidade são normalizados para MAIÚSCULAS no formulário e ao guardar os dados.
+- Os dados das viaturas (matrícula, marca, modelo, ano e cor) também são normalizados para MAIÚSCULAS.
+- O gerador PDF aplica MAIÚSCULAS a todos os valores de texto escritos no contrato, independentemente da origem dos dados.
+
+
+ATUALIZAÇÃO 2.0.4
+-----------------
+- Os avisos dos campos Matrícula e Modelo deixaram de aparecer por defeito.
+- Os avisos só surgem quando a confiança devolvida pelo Tesseract é inferior a 75%.
+- Para DUA em PDF, a confiança é recolhida separadamente na zona A-B (matrícula) e na zona D.3 (modelo).
+- Para DUA em imagem, é usada a confiança geral da leitura OCR nos dois campos.
+- Quando a matrícula não é reconhecida e é criada uma viatura provisória, mantém-se um aviso para permitir a correção manual.
+- A importação de listagens de viaturas limpa os dados de confiança OCR e não apresenta avisos de OCR.
+- Adicionado o campo IBAN da empresa por baixo da morada/localidade, com gravação, recuperação e normalização automática em maiúsculas.
+- A extração automática de IBAN a partir de comprovativos continua não implementada; o novo campo permite introdução manual.
+
+
+VERSÃO 2.0.5 — DADOS DO CLIENTE E OCR DE IBAN
+- Dados da empresa, morada e dados bancários reunidos num único painel “Dados do Cliente”.
+- Uma única linha separadora entre os grupos Dados da empresa, Morada da empresa e Dados bancários.
+- Extração automática de IBAN português a partir de texto selecionável ou OCR local de PDF digitalizado.
+- Validação do IBAN através do comprimento e do dígito de controlo MOD 97 antes de preencher o campo.
+- Correções OCR limitadas a confusões comuns entre letras e algarismos na parte numérica.
+- Se não for possível validar o IBAN, o documento fica assinalado para confirmação manual; o campo não é preenchido com um valor duvidoso.
+- Todo o processamento continua local, sem envio do documento para serviços externos.
+\nVersão 2.0.6\n- O IBAN extraído preserva os espaçamentos encontrados no documento de origem.\n- A confirmação de Limpar dados passou a ser um modal interno da extensão, com identidade visual Cartrack, em vez de uma janela nativa do Chrome.\n
+
+VERSÃO 2.0.7
+- Adicionada barra de progresso individual abaixo de cada documento importado.
+- O progresso acompanha a leitura de páginas PDF, OCR de imagens/PDFs digitalizados e extração de TXT/DOCX.
+- Estados finais distinguem concluído, requer confirmação e erro.

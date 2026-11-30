@@ -313,6 +313,12 @@
 
         let value = found.value;
 
+        // A extração OCR pode incluir a etiqueta "Morada:" dentro do
+        // próprio valor (por exemplo: "Sede: Morada: Morada: Herdade...").
+        // Remove apenas etiquetas repetidas no início, preservando o texto
+        // real da morada e eventuais palavras "Morada" no seu interior.
+        value = value.replace(/^(?:(?:Morada(?:\s+da\s+sede)?|Sede)\s*[:：]\s*)+/i, "");
+
         // Remover dados administrativos caso apareçam na mesma linha.
         value = value
             .replace(/\s+(Distrito|Concelho|Freguesia|Código Postal)\s*[:：].*$/i, "")
@@ -401,6 +407,15 @@
        3. Etiqueta Local.
        ------------------------------------------------------------ */
 
+    function cleanLocality(value) {
+        return cleanText(value)
+            // Algumas Certidões colocam contactos telefónicos na mesma linha
+            // da localidade. Esses dados não fazem parte da localidade.
+            .replace(/\s*[,;|]?\s*\b(?:Tel(?:efone)?\.?|Fax\.?|Telem[oó]vel|Telemóvel|E-?mail)\b[\s\S]*$/i, "")
+            .replace(/[\s,;|.:-]+$/g, "")
+            .trim();
+    }
+
     function extractLocality(lines) {
         for (const line of lines) {
             const match = line.match(
@@ -408,7 +423,7 @@
             );
 
             if (match) {
-                const locality = cleanText(match[1]);
+                const locality = cleanLocality(match[1]);
 
                 if (
                     locality &&
@@ -422,10 +437,15 @@
             }
         }
 
-        return extractAdministrativeField(
+        const labelled = extractAdministrativeField(
             lines,
             ["Localidade", "Local"]
         );
+
+        if (!labelled) return null;
+
+        const locality = cleanLocality(labelled.value);
+        return locality ? { ...labelled, value: locality } : null;
     }
 
     /* ------------------------------------------------------------
@@ -518,7 +538,7 @@
             }
 
             // Preencher diretamente o input existente.
-            target.value = cleanText(candidate.value);
+            target.value = cleanText(candidate.value).toLocaleUpperCase("pt-PT");
 
             dispatchFieldEvents(target);
 
@@ -593,10 +613,29 @@
        INICIALIZAÇÃO
        ------------------------------------------------------------ */
 
+    function handleIbanExtracted(event) {
+        const iban = String(event?.detail?.iban || "").trim();
+        const input = $("contractIban");
+        if (!iban || !input) return;
+
+        input.value = iban;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+
+        const status = $("aiDocumentStatus");
+        if (status) {
+            status.textContent = "IBAN identificado, validado e preenchido automaticamente.";
+            status.dataset.state = "success";
+        }
+    }
+
     function initialize() {
         root.addEventListener(
             "ct:document-extracted",
             handleDocumentExtracted
+        );
+        root.addEventListener(
+            "ct:iban-extracted",
+            handleIbanExtracted
         );
     }
 

@@ -45,27 +45,26 @@
     let extractedDocument = null;
     let isExtracting = false;
     let initialized = false;
-    const typeOverrides = new Map();
     const documentStates = new Map();
 
-    const DOCUMENT_TYPES = [
-        ["auto", "Identificação automática"],
-        ["certificate", "Certidão Permanente"],
-        ["dua", "DUA"],
-        ["iban", "Comprovativo de IBAN"],
-        ["unknown", "Documento genérico"]
-    ];
 
     function documentIcon(kind) {
         const paths = {
             certificate: '<path d="M3 21h18"/><path d="M5 21V5l7-2 7 2v16"/><path d="M9 9h6M9 13h6"/>',
+
             dua: '<path d="M5 17h14l1-5-2-5H6l-2 5 1 5Z"/><path d="M7 17v2m10-2v2M7 12h10"/><circle cx="7.5" cy="16" r="1"/><circle cx="16.5" cy="16" r="1"/>',
-            iban: '<path d="m3 10 9-7 9 7"/><path d="M4 10h16M6 10v9m4-9v9m4-9v9m4-9v9M3 21h18"/>',
+
+            // IBAN: cartão bancário
+            iban: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/><path d="M6 15h4"/>',
+
             unknown: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8m-8 4h8"/>'
         };
+
         const path = paths[kind] || paths.unknown;
+
         return `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${path}</svg>`;
     }
+
 
     function renderDocumentList() {
         const host = $("aiDocumentList");
@@ -74,7 +73,7 @@
 
         selectedFiles.forEach((file, index) => {
             const state = documentStates.get(file) || { status: "pending", label: "A aguardar processamento" };
-            const detected = state.kind || typeOverrides.get(file) || "auto";
+            const detected = state.kind || "unknown";
             const card = document.createElement("article");
             card.className = "document-card";
             card.dataset.state = state.status;
@@ -92,24 +91,6 @@
             meta.className = "document-file-meta";
             meta.textContent = `${(file.size / 1024 / 1024).toFixed(2)} MB · ${state.label}`;
             details.append(name, meta);
-
-            const select = document.createElement("select");
-            select.className = "document-type-select";
-            select.setAttribute("aria-label", `Tipo do documento ${file.name}`);
-            DOCUMENT_TYPES.forEach(([value, label]) => {
-                const option = document.createElement("option");
-                option.value = value;
-                option.textContent = label;
-                select.append(option);
-            });
-            select.value = typeOverrides.get(file) || "auto";
-            select.disabled = isExtracting;
-            select.addEventListener("change", () => {
-                if (select.value === "auto") typeOverrides.delete(file);
-                else typeOverrides.set(file, select.value);
-                documentStates.set(file, { status: "pending", label: "Pronto para análise" });
-                renderDocumentList();
-            });
 
             const actions = document.createElement("div");
             actions.className = "document-card-actions";
@@ -144,7 +125,6 @@
                     const position = selectedFiles.indexOf(file);
                     if (position < 0) return;
                     selectedFiles[position] = replacement;
-                    typeOverrides.delete(file);
                     documentStates.delete(file);
                     documentStates.set(replacement, { status: "pending", label: "A aguardar processamento" });
                     syncFileInput();
@@ -162,7 +142,6 @@
             remove.disabled = isExtracting;
             remove.addEventListener("click", () => {
                 selectedFiles = selectedFiles.filter(item => item !== file);
-                typeOverrides.delete(file);
                 documentStates.delete(file);
                 syncFileInput();
                 renderDocumentList();
@@ -170,7 +149,7 @@
             });
 
             actions.append(preview, replace, remove);
-            card.append(icon, details, select, actions);
+            card.append(icon, details, actions);
             host.append(card);
         });
     }
@@ -205,9 +184,104 @@
 
         if (!status) return;
 
-        status.textContent = message;
+        // Remove qualquer barra de progresso anterior.
+        status.replaceChildren(
+            document.createTextNode(String(message || ""))
+        );
+
         status.dataset.state = isError ? "error" : "normal";
     }
+
+
+function setStatusProgress(message, percentage) {
+    const status = $("aiDocumentStatus");
+    if (!status) return;
+
+    const value = Math.max(
+        0,
+        Math.min(100, Math.round(Number(percentage) || 0))
+    );
+
+    const wrapper = document.createElement("div");
+    wrapper.className = "ocr-progress-status";
+
+    wrapper.style.display = "flex";
+    wrapper.style.flexDirection = "column";
+    wrapper.style.gap = "7px";
+    wrapper.style.width = "100%";
+
+    // Cabeçalho: mensagem e percentagem.
+    const header = document.createElement("div");
+
+    header.style.display = "flex";
+    header.style.alignItems = "center";
+    header.style.justifyContent = "space-between";
+    header.style.gap = "12px";
+
+    const label = document.createElement("span");
+    label.textContent = message;
+    label.style.minWidth = "0";
+
+    const percent = document.createElement("strong");
+    percent.textContent = `${value}%`;
+    percent.style.flexShrink = "0";
+    percent.style.fontVariantNumeric = "tabular-nums";
+    percent.style.color = "#F47735";
+
+    // Fundo da barra.
+    const track = document.createElement("div");
+
+    track.setAttribute("role", "progressbar");
+    track.setAttribute("aria-label", message);
+    track.setAttribute("aria-valuemin", "0");
+    track.setAttribute("aria-valuemax", "100");
+    track.setAttribute("aria-valuenow", String(value));
+
+    track.style.width = "100%";
+    track.style.height = "8px";
+    track.style.overflow = "hidden";
+    track.style.borderRadius = "999px";
+    track.style.background = "rgba(128, 128, 128, 0.22)";
+
+    // Preenchimento laranja.
+    const fill = document.createElement("div");
+
+    fill.style.width = `${value}%`;
+    fill.style.height = "100%";
+    fill.style.borderRadius = "inherit";
+    fill.style.background = "#F47735";
+    fill.style.transition = "width 160ms ease";
+
+    track.append(fill);
+    header.append(label, percent);
+    wrapper.append(header, track);
+
+    status.replaceChildren(wrapper);
+    status.dataset.state = "progress";
+}
+
+
+function updateOcrProgress(message) {
+    if (!message) return;
+
+    if (message.status === "recognizing text") {
+        setStatusProgress(
+            "A reconhecer o texto da imagem…",
+            (message.progress || 0) * 100
+        );
+        return;
+    }
+
+    if (message.status === "loading language model") {
+        setStatus("A carregar os idiomas do OCR…");
+        return;
+    }
+
+    if (message.status === "loading tesseract core") {
+        setStatus("A preparar o motor de reconhecimento…");
+    }
+}
+
 
     function getExtension(file) {
         const name = String(file?.name || "").toLowerCase();
@@ -603,40 +677,17 @@
                     // Evita criar workers através de Blob URLs.
                     workerBlobURL: false,
 
-                    logger: message => {
-                        if (typeof onProgress === "function") {
-                            onProgress(message);
-                            return;
-                        }
+        logger: message => {
 
-                        if (
-                            message?.status === "recognizing text"
-                        ) {
-                            const percentage = Math.round(
-                                (message.progress || 0) * 100
-                            );
+            // Atualiza a barra de progresso da interface.
+            updateOcrProgress(message);
 
-                            setStatus(
-                                `A reconhecer o texto da imagem… ${percentage}%`
-                            );
-                        }
-
-                        if (
-                            message?.status === "loading language model"
-                        ) {
-                            setStatus(
-                                "A carregar os idiomas do OCR…"
-                            );
-                        }
-
-                        if (
-                            message?.status === "loading tesseract core"
-                        ) {
-                            setStatus(
-                                "A preparar o motor de reconhecimento…"
-                            );
-                        }
-                    }
+            // Mantém o callback existente utilizado pelos outros
+            // processos de OCR, incluindo a leitura de fotografias DUA.
+            if (typeof onProgress === "function") {
+                onProgress(message);
+            }
+        }
                 }
             );
 
@@ -702,7 +753,13 @@
         return crop;
     }
 
-    async function recognizeDuaCrop(worker, pageCanvas, region, label) {
+    async function recognizeDuaCrop(
+        worker,
+        pageCanvas,
+        region,
+        label,
+        pageSegMode = "6"
+    ) {
         const crop = createNormalizedCropCanvas(pageCanvas, region);
 
         try {
@@ -710,7 +767,7 @@
                 try {
                     await worker.setParameters({
                         // Bloco de texto: preserva os códigos dos campos e os valores.
-                        tessedit_pageseg_mode: "6",
+                        tessedit_pageseg_mode: String(pageSegMode),
                         // O DUA usa letras, algarismos e separadores nestas zonas.
                         tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-./ ",
                         preserve_interword_spaces: "1"
@@ -787,18 +844,33 @@
                         viewport
                     }).promise;
 
-                    if (pageNumber === 1) {
-                        // Campo A (matrícula) e campo B (data da primeira matrícula).
-                        const identityText = await recognizeDuaCrop(
-                            worker,
-                            pageCanvas,
-                            { x: 0.02, y: 0.14, width: 0.96, height: 0.38 },
-                            "A-B / identificação"
-                        );
+                if (pageNumber === 1) {
+                    // Recorte geral da matrícula e data.
+                    const identityText = await recognizeDuaCrop(
+                        worker,
+                        pageCanvas,
+                        { x: 0.02, y: 0.14, width: 0.96, height: 0.38 },
+                        "A-B / identificação"
+                    );
 
-                        recognizedPages.push(
-                            `[Página 1]\n[Recorte A-B]\n${identityText}`
-                        );
+                    // Novo recorte: apenas a linha A (matrícula).
+                    const plateText = await recognizeDuaCrop(
+                        worker,
+                        pageCanvas,
+                        {
+                            x: 0.12,
+                            y: 0.25,
+                            width: 0.45,
+                            height: 0.11
+                        },
+                        "A / matrícula isolada"
+                    );
+
+                    recognizedPages.push(
+                        `[Página 1]\n` +
+                        `[Recorte A-B]\n${identityText}\n` +
+                        `[Recorte A isolado]\n${plateText}`
+                    );
 
                     } else {
                         // D.1 (marca), D.2 e D.3 (modelo).
@@ -809,21 +881,33 @@
                             "D.1-D.3 / características"
                         );
 
-                        // Segundo recorte sobreposto: amplia a zona onde surge D.3.
-                        const modelText = await recognizeDuaCrop(
-                            worker,
-                            pageCanvas,
-                            { x: 0.02, y: 0.14, width: 0.78, height: 0.34 },
-                            "D.3 / modelo"
-                        );
+                    // Recorte específico do campo D.3 (modelo).
+                    // Evita misturar o modelo com os campos D.2 e VAR/VER.
+                    const modelText = await recognizeDuaCrop(
+                        worker,
+                        pageCanvas,
+                        {
+                            x: 0.02,
+                            y: 0.145,
+                            width: 0.48,
+                            height: 0.095
+                        },
+                        "D.3 / modelo isolado"
+                    );
 
-                        // Campo R (cor), habitualmente na metade inferior da página.
-                        const colorText = await recognizeDuaCrop(
-                            worker,
-                            pageCanvas,
-                            { x: 0.02, y: 0.48, width: 0.96, height: 0.46 },
-                            "R / cor"
-                        );
+                    // Recorte específico do campo R (cor).
+                    // Inclui a identificação R e a respetiva descrição da cor.
+                    const colorText = await recognizeDuaCrop(
+                        worker,
+                        pageCanvas,
+                        {
+                            x: 0.30,
+                            y: 0.70,
+                            width: 0.48,
+                            height: 0.10
+                        },
+                        "R / cor isolada"
+                    );
 
                         recognizedPages.push(
                             `[Página 2]\n[Recorte D.1-D.3]\n${vehicleText}\n` +
@@ -1119,21 +1203,56 @@
        Este fluxo é independente da leitura dos DUA.
        ============================================================ */
 
+
     function classifyDocument(text, fileName = "") {
-        const source = `${fileName}\n${text}`.normalize("NFD")
+        const source = `${fileName}\n${text}`
+            .normalize("NFD")
             .replace(/[\u0300-\u036f]/g, "")
             .toLowerCase();
 
+        // 1. IBAN
+        const ibanSignals =
+            /\bIBAN\b|international bank account number|numero de identificacao bancaria|PT\s?\d{2}(?:[\s.-]?\d{4}){5}[\s.-]?\d{3}/i.test(source);
+
+        if (ibanSignals) return "iban";
+
+        // 2. Certidão Permanente
         const certificateSignals =
             /certidao permanente|codigo de acesso|registo comercial|conservatoria|\bnipc\b|\bfirma\s*:/i.test(source);
 
+        if (certificateSignals) return "certificate";
+
+        // 3. Listagem de viaturas
+        const lines = source.split(/\r?\n/);
+
+        const hasPlate =
+            /(?:\b\d{2}[\s-]*[a-z]{2}[\s-]*\d{2}\b|\b[a-z]{2}[\s-]*\d{2}[\s-]*[a-z]{2}\b)/gi;
+
+        const plateCount = (source.match(hasPlate) || []).length;
+
+        const header = lines.find(line =>
+            /\bmarca\b/i.test(line) &&
+            /\bmatricula\b|\bregisto\b/i.test(line) &&
+            /\bano\b/i.test(line) &&
+            /\bmodelo\b|\bdesignacao\b/i.test(line)
+        );
+
+        const hasVehicleList =
+            Boolean(header) &&
+            plateCount >= 1 &&
+            /\bcor\b/i.test(header);
+
+        if (hasVehicleList) {
+            return "vehicle-list";
+        }
+
+        // 4. DUA
         const duaSignals =
             /documento unico automovel|certificado de matricula|data da primeira matricula|designacao comercial|\bd\.\s*1\b|\bd\.\s*3\b/i.test(source);
 
-        if (certificateSignals) return "certificate";
         if (duaSignals) return "dua";
 
-        // DUA sem título: exige vários indícios dos campos do documento.
+        // DUA sem título: vários indícios dos campos do documento.
         const duaFieldCount = [
             /matricula/i,
             /marca/i,
@@ -1145,9 +1264,22 @@
         return duaFieldCount >= 3 ? "dua" : "unknown";
     }
 
+
+
     function sendDuaText(text, metadata) {
         root.dispatchEvent(
             new CustomEvent("ct:dua-extracted", {
+                detail: {
+                    ...metadata,
+                    text
+                }
+            })
+        );
+    }
+
+    function sendVehicleListText(text, metadata) {
+        root.dispatchEvent(
+            new CustomEvent("ct:vehicle-list-extracted", {
                 detail: {
                     ...metadata,
                     text
@@ -1170,7 +1302,9 @@
         if (input) input.disabled = true;
 
         let certificates = 0;
+        let ibans = 0;
         let duas = 0;
+        let vehicleLists = 0;
         let unknown = 0;
         const errors = [];
 
@@ -1190,7 +1324,7 @@
                         throw new Error("Não foi encontrado texto.");
                     }
 
-                    let kind = typeOverrides.get(file) || classifyDocument(text, file.name);
+                    let kind = classifyDocument(text, file.name);
                     const isPdf =
                         getExtension(file) === "pdf" ||
                         getFileType(file) === "application/pdf";
@@ -1204,13 +1338,11 @@
                             setStatus(`A melhorar a leitura do documento: ${file.name}`);
                             const croppedText = await extractDuaPdfCrops(file, text);
                             if (croppedText) text = croppedText;
-                            if (!typeOverrides.has(file)) kind = classifyDocument(text, file.name);
+                            kind = classifyDocument(text, file.name);
                         } catch (cropError) {
                             // Mantém a extração integral quando os recortes não estão disponíveis.
                         }
                     }
-
-                    if (typeOverrides.has(file)) kind = typeOverrides.get(file);
 
                     const metadata = {
                         fileName: file.name,
@@ -1228,14 +1360,25 @@
                     if (kind === "certificate") {
                         sendTextToFieldExtractor(text, metadata);
                         certificates++;
+
+                    } else if (kind === "iban") {
+                        ibans++;
+
+                        errors.push(
+                            `${file.name}: comprovativo de IBAN identificado, mas a extração bancária ainda não está implementada`
+                        );
+
                     } else if (kind === "dua") {
                         sendDuaText(text, metadata);
                         duas++;
+
+                    } else if (kind === "vehicle-list") {
+                        sendVehicleListText(text, metadata);
+                        vehicleLists++;
+
                     } else {
                         unknown++;
-                        errors.push(kind === "iban"
-                            ? `${file.name}: comprovativo de IBAN identificado, mas a extração bancária ainda não está implementada`
-                            : `${file.name}: tipo de documento não identificado`);
+                        errors.push(`${file.name}: tipo de documento não identificado`);
                     }
 
                     extractedDocument = metadata;
@@ -1245,7 +1388,7 @@
                         label: kind === "iban"
                             ? "Tipo identificado; extração bancária ainda não disponível"
                             : kind === "unknown"
-                                ? "Necessita de identificação manual"
+                                ? "Não foi possível identificar automaticamente"
                                 : "Processado — confirme os dados"
                     });
                     renderDocumentList();
@@ -1264,7 +1407,9 @@
             const summary = [
                 `${selectedFiles.length} ficheiro(s) analisado(s)`,
                 `${certificates} Certidão(ões)`,
+                `${ibans} comprovativo(s) de IBAN`,
                 `${duas} DUA`,
+                `${vehicleLists} listagem(ns) de viaturas`,
                 `${unknown} não identificado(s)`
             ].join(" · ");
 
@@ -1292,7 +1437,6 @@
         const button = $("aiExtractDocument");
         selectedFiles = [];
         extractedDocument = null;
-        typeOverrides.clear();
         documentStates.clear();
         if (input) input.value = "";
         if (button) button.disabled = true;
