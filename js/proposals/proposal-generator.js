@@ -1,8 +1,13 @@
-// ======================================================
-// CARTRACK PROPOSAL GENERATOR
-// Preenchimento dos modelos Word (.docx)
-// Ficheiro partilhado pelo painel e pela pré-visualização
-// ======================================================
+/* ============================================================
+   CARTRACK — PROPOSTAS / GERADOR WORD (.docx)
+
+   Preenche os modelos Word (templates/proposals/) com o estado
+   da proposta: capa, tabela de serviços, condições, saudação e
+   assinatura. Partilhado pelo painel e pela pré-visualização.
+
+   Depende de: JSZip, CT (proposal-*.js), CTUtils
+   Global exposto: CTDoc
+   ============================================================ */
 
 (function (root) {
     "use strict";
@@ -1072,7 +1077,10 @@
 
     // Recebe o estado da proposta e o carregador do modelo Word.
     // Devolve o ZIP original e o documento XML já preenchido.
-    async function renderDocument(state, getBuf) {
+    // Carregador por omissão: lê o modelo Word empacotado na extensão.
+    const loadTemplate = name => root.CTUtils.fetchAsset(CT.TEMPLATE_DIR + name);
+
+    async function renderDocument(state, getBuf = loadTemplate) {
 
         // Identifica o modelo selecionado.
         const tpl = CT.TEMPLATES[state.template] || CT.TEMPLATES.standard;
@@ -1173,7 +1181,7 @@
     // ==================================================
 
     // Gera o ficheiro DOCX final em formato Blob.
-    async function renderBlob(state, getBuf) {
+    async function renderBlob(state, getBuf = loadTemplate) {
 
         // Gera o documento com os dados da proposta.
         const { zip, doc } = await renderDocument(state, getBuf);
@@ -1208,4 +1216,4 @@
         W
     };
 
-})(typeof self !== "undefined" ? self : this);
+})(globalThis);

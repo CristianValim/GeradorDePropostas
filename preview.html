@@ -10,7 +10,7 @@
     <title>Cartrack | Pré-visualização</title>
 
     <!-- Folha de estilos da pré-visualização. -->
-    <link rel="stylesheet" href="preview.css">
+    <link rel="stylesheet" href="assets/css/preview.css">
 </head>
 
 <body>
@@ -59,22 +59,20 @@
 
     <!-- ==================================================
          BIBLIOTECAS E SCRIPTS
+         Usa as mesmas regras e o mesmo gerador Word do painel.
          ================================================== -->
-
-    <!-- Biblioteca utilizada para ler e processar ficheiros DOCX. -->
     <script src="lib/jszip.min.js"></script>
 
-    <!-- Núcleo partilhado: preços, modelos, serviços e validações. -->
-    <script src="core.js"></script>
+    <script src="js/core/utils.js"></script>
+    <script src="js/core/storage.js"></script>
 
-    <!-- Gestão e armazenamento dos dados da proposta. -->
-    <script src="store.js"></script>
-
-    <!-- Geração e processamento dos documentos Word. -->
-    <script src="docgen.js"></script>
-
-    <!-- Renderização e atualização da pré-visualização. -->
-    <script src="preview.js"></script>
+    <script src="js/proposals/proposal-pricing.js"></script>
+    <script src="js/proposals/proposal-greeting.js"></script>
+    <script src="js/proposals/proposal-templates.js"></script>
+    <script src="js/proposals/proposal-rules.js"></script>
+    <script src="js/proposals/proposal-store.js"></script>
+    <script src="js/proposals/proposal-generator.js"></script>
+    <script src="js/proposals/proposal-preview.js"></script>
 
 </body>
 </html>

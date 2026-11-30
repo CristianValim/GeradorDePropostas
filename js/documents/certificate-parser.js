@@ -1,80 +1,20 @@
-
 /* ============================================================
-   CARTRACK — EXTRAÇÃO E PREENCHIMENTO DOS DADOS DO CLIENTE
+   CARTRACK — DOCUMENTOS / INTERPRETAÇÃO DA CERTIDÃO PERMANENTE
 
-   Etapa 2:
-   - Analisa o texto extraído por document-ai.js.
-   - Identifica os dados relevantes da Certidão Permanente.
-   - Preenche diretamente os inputs existentes do contrato.
-   - Permite validar e corrigir os dados nos próprios inputs.
+   Identifica no texto da Certidão Permanente:
+   empresa (Firma), NIF/NIPC (validado), gerente (secção
+   GERÊNCIA), morada da sede, código postal, localidade,
+   freguesia, concelho, distrito e país.
 
-   ORIGEM DOS DADOS:
+   Função pura (sem DOM). Cada campo devolve { value, evidence }.
+   O preenchimento do contrato é feito por contracts/contract-form.js.
 
-   Certidão Permanente:
-   - Nome da empresa
-   - NIF / NIPC
-   - Gerente
-   - Morada
-   - Código postal
-   - Localidade
-   - Freguesia
-   - Concelho
-   - Distrito
-   - País
-
-   CRM:
-   - Telefone
-   - Email
-
-   Não utiliza serviços externos.
+   Depende de: CTValidators
+   Global exposto: CTCertificateParser
    ============================================================ */
 
 (function (root) {
     "use strict";
-
-    const $ = id => document.getElementById(id);
-
-    /* ------------------------------------------------------------
-       CONFIGURAÇÃO DOS CAMPOS
-
-       contractContact corresponde ao gerente.
-       Telefone e email não são preenchidos por este módulo.
-       ------------------------------------------------------------ */
-
-    const FIELD_DEFS = [
-        {
-            key: "company",
-            id: "contractCompany",
-            label: "Nome da empresa"
-        },
-        {
-            key: "nif",
-            id: "contractNif",
-            label: "NIF / NIPC"
-        },
-        {
-            key: "manager",
-            id: "contractContact",
-            label: "Gerente"
-        },
-        {
-            key: "street",
-            id: "contractStreet",
-            label: "Morada"
-        },
-        {
-            key: "postalCode",
-            id: "contractPostalCode",
-            label: "Código postal"
-        },
-        {
-            key: "locality",
-            id: "contractLocality",
-            label: "Localidade"
-        }
-    ];
-
-    let currentCandidates = {};
 
     /* ------------------------------------------------------------
        NORMALIZAÇÃO DO TEXTO
@@ -110,10 +50,6 @@
             .replace(/[\u0300-\u036f]/g, "")
             .toLowerCase()
             .replace(/[^a-z0-9]/g, "");
-    }
-
-    function escapeRegExp(value) {
-        return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     }
 
     /* ------------------------------------------------------------
@@ -183,33 +119,6 @@
         };
     }
 
-    /* ------------------------------------------------------------
-       VALIDAÇÃO DO NIF PORTUGUÊS
-       ------------------------------------------------------------ */
-
-    function isValidPortugueseNif(value) {
-        const nif = String(value || "").replace(/\D/g, "");
-
-        if (!/^\d{9}$/.test(nif)) return false;
-
-        const digits = [...nif].map(Number);
-
-        const sum = digits
-            .slice(0, 8)
-            .reduce(
-                (total, digit, index) =>
-                    total + digit * (9 - index),
-                0
-            );
-
-        const remainder = sum % 11;
-
-        const checkDigit =
-            remainder < 2 ? 0 : 11 - remainder;
-
-        return digits[8] === checkDigit;
-    }
-
     function extractNif(lines) {
         const found = findLabelValue(
             lines,
@@ -220,7 +129,7 @@
 
         const match = found.value.match(/\b\d{9}\b/);
 
-        if (!match || !isValidPortugueseNif(match[0])) {
+        if (!match || !root.CTValidators.isValidPortugueseNif(match[0])) {
             return null;
         }
 
@@ -452,8 +361,8 @@
        EXTRAÇÃO COMPLETA DA CERTIDÃO
        ------------------------------------------------------------ */
 
-    function analyzeCertificate(documentData) {
-        const lines = normalizeLines(documentData?.text);
+    function parse(text) {
+        const lines = normalizeLines(text);
 
         if (!lines.length) {
             throw new Error(
@@ -500,172 +409,6 @@
         return candidates;
     }
 
-    /* ------------------------------------------------------------
-       PREENCHIMENTO DOS INPUTS EXISTENTES
-       ------------------------------------------------------------ */
-
-    function dispatchFieldEvents(element) {
-        element.dispatchEvent(
-            new Event("input", { bubbles: true })
-        );
-
-        element.dispatchEvent(
-            new Event("change", { bubbles: true })
-        );
-    }
-
-    async function applyToContract(candidates) {
-        let applied = 0;
-        const missingInputs = [];
-
-        FIELD_DEFS.forEach(field => {
-            const candidate = candidates[field.key];
-
-            if (!candidate?.value) {
-                return;
-            }
-
-            const target = $(field.id);
-
-            if (!target) {
-                missingInputs.push(field.id);
-
-                console.warn(
-                    `[Cartrack Document AI] Input não encontrado: ${field.id}`
-                );
-
-                return;
-            }
-
-            // Preencher diretamente o input existente.
-            target.value = cleanText(candidate.value).toLocaleUpperCase("pt-PT");
-
-            dispatchFieldEvents(target);
-
-            applied++;
-        });
-
-        // Preservar a rotina de gravação existente.
-        if (typeof root.saveContractData === "function") {
-            await root.saveContractData();
-        }
-
-        return {
-            applied,
-            missingInputs
-        };
-    }
-
-    /* ------------------------------------------------------------
-       RECEBER DOCUMENTO EXTRAÍDO
-       ------------------------------------------------------------ */
-
-    async function handleDocumentExtracted(event) {
-        const detail = event.detail || {};
-
-        if (!detail.text) {
-            return;
-        }
-
-        try {
-            currentCandidates = analyzeCertificate(detail);
-
-            const result = await applyToContract(
-                currentCandidates
-            );
-
-
-            const status = $("aiDocumentStatus");
-
-            if (status) {
-                if (result.applied > 0) {
-                    status.textContent =
-                        `Certidão analisada: ${result.applied} campo(s) preenchido(s). ` +
-                        "Revê e valida os dados diretamente nos campos do contrato.";
-
-                    status.dataset.state = "success";
-                } else {
-                    status.textContent =
-                        "A certidão foi lida, mas não foram identificados dados suficientes para preencher o contrato.";
-
-                    status.dataset.state = "error";
-                }
-            }
-
-        } catch (error) {
-            console.error(
-                "[Cartrack Document Fields] Erro:",
-                error
-            );
-
-            const status = $("aiDocumentStatus");
-
-            if (status) {
-                status.textContent =
-                    "O documento foi lido, mas ocorreu um erro ao preencher os campos.";
-
-                status.dataset.state = "error";
-            }
-        }
-    }
-
-    /* ------------------------------------------------------------
-       INICIALIZAÇÃO
-       ------------------------------------------------------------ */
-
-    function handleIbanExtracted(event) {
-        const iban = String(event?.detail?.iban || "").trim();
-        const input = $("contractIban");
-        if (!iban || !input) return;
-
-        input.value = iban;
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-
-        const status = $("aiDocumentStatus");
-        if (status) {
-            status.textContent = "IBAN identificado, validado e preenchido automaticamente.";
-            status.dataset.state = "success";
-        }
-    }
-
-    function initialize() {
-        root.addEventListener(
-            "ct:document-extracted",
-            handleDocumentExtracted
-        );
-        root.addEventListener(
-            "ct:iban-extracted",
-            handleIbanExtracted
-        );
-    }
-
-    /* ------------------------------------------------------------
-       API PÚBLICA
-       ------------------------------------------------------------ */
-
-    root.CTDocumentFields = {
-        analyze: analyzeCertificate,
-
-        getCandidates: () => ({
-            ...currentCandidates
-        }),
-
-        applyToContract: () =>
-            applyToContract(currentCandidates),
-
-        clear: () => {
-            currentCandidates = {};
-        }
-    };
-
-    if (document.readyState === "loading") {
-        document.addEventListener(
-            "DOMContentLoaded",
-            initialize,
-            { once: true }
-        );
-    } else {
-        initialize();
-    }
+    root.CTCertificateParser = { parse, cleanText };
 
 })(globalThis);

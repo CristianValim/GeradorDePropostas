@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="pt-PT">
 
@@ -10,8 +9,9 @@
     <!-- Título apresentado no separador do navegador. -->
     <title>Cartrack | Gerador de Documentos</title>
 
-    <!-- Folha de estilos principal da extensão. -->
-    <link rel="stylesheet" href="style.css">
+    <!-- Estilos: base/layout e componentes (documentos, viaturas, modal). -->
+    <link rel="stylesheet" href="assets/css/style.css">
+    <link rel="stylesheet" href="assets/css/components.css">
 </head>
 
 <body>
@@ -289,17 +289,9 @@
                 <label id="presetLabel">
                     Adicionar serviço pronto
 
+                    <!-- Opções preenchidas por proposal-form.js conforme o modelo. -->
                     <select id="servicePreset">
                         <option value="">Seleciona um serviço…</option>
-                        <option value="immobilizer">
-                            Imobilização remota — 0,00 € mensal / 100,00 € instalação
-                        </option>
-                        <option value="driverid">
-                            Driver ID — Identificação dos condutores
-                        </option>
-                        <option value="starter">
-                            Inibição de arranque — requer Driver ID
-                        </option>
                     </select>
                 </label>
 
@@ -447,49 +439,11 @@
     <p class="small">
         Da Certidão Permanente serão extraídos, quando reconhecidos, o NIF,
         nome da empresa, morada, localidade e gerente. De cada DUA serão
-        extraídos a matrícula, marca, modelo, ano e cor. O comprovativo de
-        IBAN ainda não tem extração automática nesta versão.
+        extraídos a matrícula, marca, modelo, ano e cor. Do comprovativo de
+        IBAN é extraído o IBAN, apenas quando o dígito de controlo é válido.
     </p>
 
 </section>
-
-<!-- ==============================================
-     REVISÃO DOS DADOS IDENTIFICADOS
-     ============================================== -->
-
-<section
-    class="panel"
-    id="aiFieldReviewPanel"
-    hidden
->
-    <h2>Dados identificados no documento</h2>
-
-    <p class="small">
-        Confirma os dados encontrados antes de os transferir
-        para o contrato. Podes editar os valores e escolher
-        quais pretendes aplicar.
-    </p>
-
-    <div id="aiFieldReview"></div>
-
-    <button
-        id="aiApplyFields"
-        type="button"
-        disabled
-    >
-        Aplicar dados ao contrato
-    </button>
-
-    <div
-        id="aiFieldReviewStatus"
-        class="status"
-        role="status"
-        aria-live="polite"
-    >
-        Ainda não existem dados identificados.
-    </div>
-</section>
-
 
             <!-- ==============================================
                 DADOS DO CLIENTE
@@ -643,31 +597,61 @@
 
     <!-- ==================================================
          BIBLIOTECAS E SCRIPTS
+         Scripts clássicos (sem ES modules), por ordem de dependência.
+         Cada ficheiro regista um objeto global CT*; só o app.js
+         executa o arranque.
          ================================================== -->
 
-    <!-- Biblioteca utilizada para processar documentos DOCX. -->
+    <!-- Bibliotecas externas (DOCX e OCR locais). O PDF.js é importado a pedido. -->
     <script src="lib/jszip.min.js"></script>
-
-    <!-- OCR local para leitura das fotografias dos DUA -->
     <script src="lib/tesseract/tesseract.min.js"></script>
 
-    <!-- Núcleo partilhado: modelos, preços, serviços e validações. -->
-    <script src="proposal/core/core.js"></script>
+    <!-- Core: utilitários e serviços partilhados -->
+    <script src="js/core/utils.js"></script>
+    <script src="js/core/formatters.js"></script>
+    <script src="js/core/validators.js"></script>
+    <script src="js/core/events.js"></script>
+    <script src="js/core/storage.js"></script>
+    <script src="js/core/dialog.js"></script>
+    <script src="js/core/crm.js"></script>
+    <script src="js/core/navigation.js"></script>
 
-    <!-- Gestão e armazenamento dos dados das propostas. -->
-    <script src="proposal/storage/store.js"></script>
+    <!-- Propostas: regras e dados (partilhados com preview.html) -->
+    <script src="js/proposals/proposal-pricing.js"></script>
+    <script src="js/proposals/proposal-greeting.js"></script>
+    <script src="js/proposals/proposal-templates.js"></script>
+    <script src="js/proposals/proposal-rules.js"></script>
+    <script src="js/proposals/proposal-store.js"></script>
+    <script src="js/proposals/proposal-generator.js"></script>
+    <!-- Propostas: interface -->
+    <script src="js/proposals/proposal-services.js"></script>
+    <script src="js/proposals/proposal-form.js"></script>
+    <script src="js/proposals/proposals.js"></script>
 
-    <!-- Geração e processamento dos documentos Word. -->
-    <script src="proposal/core/docgen.js"></script>
+    <!-- Documentos: leitura, OCR, classificação e interpretação -->
+    <script src="js/documents/document-ocr.js"></script>
+    <script src="js/documents/document-reader.js"></script>
+    <script src="js/documents/dua-ocr.js"></script>
+    <script src="js/documents/document-classifier.js"></script>
+    <script src="js/documents/certificate-parser.js"></script>
+    <script src="js/documents/dua-parser.js"></script>
+    <script src="js/documents/vehicle-list-parser.js"></script>
+    <script src="js/documents/iban-parser.js"></script>
+    <script src="js/documents/document-list.js"></script>
+    <script src="js/documents/document-ai.js"></script>
 
-    <!-- Novo módulo de importação e extração documental -->
-    <script src="proposal/documents/document-ai.js"></script>
+    <!-- Contratos -->
+    <script src="js/contracts/contract-validation.js"></script>
+    <script src="js/contracts/contract-vehicles.js"></script>
+    <script src="js/contracts/contract-form.js"></script>
+    <script src="js/contracts/contracts.js"></script>
 
-    <!-- Etapa 2: identificação dos dados -->
-    <script src="proposal/documents/document-fields.js"></script>
-    
-    <!-- Lógica principal do painel lateral. -->
-    <script src="proposal/ui/sidepanel.js"></script>
+    <!-- Dashboard e definições -->
+    <script src="js/dashboard/dashboard.js"></script>
+    <script src="js/settings/settings.js"></script>
+
+    <!-- Arranque (sempre o último) -->
+    <script src="js/core/app.js"></script>
 
 </body>
 </html>

@@ -1,11 +1,14 @@
-// ======================================================
-// CARTRACK PROPOSAL GENERATOR
-// Geração de contratos: preenche os campos do PDF editável
-//
-// Depende de:
-//   - PDFLib      (lib/pdf-lib.min.js)
-//   - CTContracts (contracts.js)
-// ======================================================
+/* ============================================================
+   CARTRACK — CONTRATOS / GERADOR DO CONTRATO PDF (pdf-lib)
+
+   Preenche os campos do PDF editável a partir do registo
+   (contract-registry.js) e dos valores do formulário.
+
+   ⚠ AINDA NÃO LIGADO À INTERFACE — ver contract-registry.js.
+
+   Depende de: PDFLib (lib/pdf-lib.min.js), CTContractRegistry
+   Global exposto: CTContractGen
+   ============================================================ */
 
 (function (root) {
     "use strict";
@@ -64,7 +67,7 @@
     // ==================================================
 
     // Devolve os bytes do PDF preenchido.
-    //   def    — contrato do registo (CTContracts.REGISTRY[...])
+    //   def    — contrato do registo (CTContractRegistry.REGISTRY[...])
     //   values — valores do formulário (inclui values.vehicles)
     //   bytes  — ArrayBuffer do PDF original
     //   ctx    — { userProfile, today }
@@ -141,7 +144,7 @@
 
                 // Valores monetários: o PDF já usa o símbolo € à esquerda.
                 if (field.format === "money") {
-                    const n = root.CTContracts.fmtMoney(text);
+                    const n = root.CTContractRegistry.fmtMoney(text);
 
                     text = n ? "€ " + n : "€";
                 }
@@ -203,4 +206,4 @@
         defaultValue
     };
 
-})(self);
+})(globalThis);
