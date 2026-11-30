@@ -98,36 +98,54 @@
              ============================================== -->
 
         <!-- Alterna entre o gerador de propostas e contratos. -->
-        <nav
-            class="main-tabs"
-            aria-label="Tipo de documento"
-        >
-
-            <button
-                id="tabProposals"
-                class="main-tab active"
-                type="button"
-                aria-selected="true"
-            >
-                <span>Propostas</span>
+        <nav class="main-tabs app-navigation" aria-label="Navegação principal">
+            <button id="tabDashboard" class="main-tab active" type="button" aria-selected="true">
+                <span class="nav-glyph" aria-hidden="true">⌂</span><span>Início</span>
             </button>
-
-            <button
-                id="tabContracts"
-                class="main-tab"
-                type="button"
-                aria-selected="false"
-            >
-                <span>Contratos</span>
+            <button id="tabProposals" class="main-tab" type="button" aria-selected="false">
+                <span class="nav-glyph" aria-hidden="true">▤</span><span>Propostas</span>
             </button>
-
+            <button id="tabContracts" class="main-tab" type="button" aria-selected="false">
+                <span class="nav-glyph" aria-hidden="true">▣</span><span>Contratos</span>
+            </button>
+            <button id="tabSettings" class="main-tab" type="button" aria-selected="false">
+                <span class="nav-glyph" aria-hidden="true">⚙</span><span>Config.</span>
+            </button>
         </nav>
+
+        <section id="dashboardPanel" class="dashboard-view">
+            <div class="dashboard-heading">
+                <span class="eyebrow">WORKSPACE CARTRACK</span>
+                <h1>Automação documental</h1>
+                <p>O que pretende criar hoje?</p>
+            </div>
+            <div class="quick-actions">
+                <button id="startProposal" class="quick-action" type="button">
+                    <span class="quick-action-icon proposal-icon" aria-hidden="true">▤</span>
+                    <span><strong>Nova proposta</strong><small>Gerar uma proposta comercial Word</small></span>
+                    <span class="quick-arrow" aria-hidden="true">→</span>
+                </button>
+                <button id="startContract" class="quick-action" type="button">
+                    <span class="quick-action-icon contract-icon" aria-hidden="true">▣</span>
+                    <span><strong>Novo contrato</strong><small>Importar documentos e preparar contrato</small></span>
+                    <span class="quick-arrow" aria-hidden="true">→</span>
+                </button>
+            </div>
+            <section class="dashboard-status panel">
+                <div class="section-heading">
+                    <div><h2>Área de trabalho</h2><p>Estado dos módulos disponíveis nesta extensão</p></div>
+                    <span class="local-pill"><span></span> OCR local</span>
+                </div>
+                <div class="module-status-row"><span class="status-dot ready"></span><span><strong>Propostas</strong><small>Templates Word e importação CRM disponíveis</small></span><b>Disponível</b></div>
+                <div class="module-status-row"><span class="status-dot review"></span><span><strong>Contratos</strong><small>Extração documental local e revisão manual</small></span><b>Em evolução</b></div>
+            </section>
+        </section>
 
 
         <!-- ==================================================
              ABA DE PROPOSTAS
              ================================================== -->
-        <div id="proposalsPanel">
+        <div id="proposalsPanel" hidden>
 
             <!-- ==============================================
                  INFORMAÇÃO INICIAL
@@ -423,6 +441,10 @@
     </label>
 
     <div id="aiSelectedFiles" class="selected-files" aria-live="polite"></div>
+    <div id="aiDocumentList" class="document-list" aria-live="polite"></div>
+    <button id="aiExtractDocument" type="button" disabled>
+        Analisar documentos
+    </button>
 
     <div
         id="aiDocumentStatus"
@@ -434,9 +456,10 @@
     </div>
 
     <p class="small">
-        Da Certidão Permanente serão importados o NIF, nome da empresa,
-        morada, localidade e gerente. De cada DUA serão importados a
-        matrícula, marca, modelo, ano e cor.
+        Da Certidão Permanente serão extraídos, quando reconhecidos, o NIF,
+        nome da empresa, morada, localidade e gerente. De cada DUA serão
+        extraídos a matrícula, marca, modelo, ano e cor. O comprovativo de
+        IBAN ainda não tem extração automática nesta versão.
     </p>
 
 </section>

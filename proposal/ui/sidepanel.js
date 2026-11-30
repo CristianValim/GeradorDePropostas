@@ -583,19 +583,18 @@ async function restore() {
 
 $("toggleProfile").addEventListener("click", async () => {
     const editor = $("profileEditor");
+    const opening = editor.hidden;
 
-    editor.hidden = !editor.hidden;
+    if (typeof switchWorkspace === "function") {
+        switchWorkspace(opening ? "settings" : "dashboard");
+    } else {
+        editor.hidden = !editor.hidden;
+    }
 
-    $("toggleProfile").title = editor.hidden
-        ? "Editar assinatura"
-        : "Fechar edição";
+    $("toggleProfile").title = opening ? "Fechar edição" : "Editar assinatura";
+    $("toggleProfile").setAttribute("aria-expanded", String(opening));
 
-    $("toggleProfile").setAttribute(
-        "aria-expanded",
-        String(!editor.hidden)
-    );
-
-    if (!editor.hidden) {
+    if (opening) {
         await loadProfile();
         $("profileName").focus();
     }
@@ -606,6 +605,7 @@ $("saveProfile").addEventListener("click", async () => {
 
     if (saved) {
         $("profileEditor").hidden = true;
+        if (typeof switchWorkspace === "function") switchWorkspace("dashboard");
         $("toggleProfile").title = "Editar assinatura";
 
         $("toggleProfile").setAttribute(
@@ -2077,50 +2077,56 @@ $("clear").addEventListener("click", async () => {
 
 
 /* ============================================================
-   NAVEGAÇÃO ENTRE PROPOSTAS E CONTRATOS
+   NAVEGAÇÃO PRINCIPAL DO WORKSPACE
    ============================================================ */
 
+function switchWorkspace(view) {
+    const views = {
+        dashboard: $("dashboardPanel"),
+        proposals: $("proposalsPanel"),
+        contracts: $("contractsPanel"),
+        settings: $("profileEditor")
+    };
+
+    Object.entries(views).forEach(([key, element]) => {
+        if (element) element.hidden = key !== view;
+    });
+
+    ["Dashboard", "Proposals", "Contracts", "Settings"].forEach(name => {
+        const key = name.toLowerCase();
+        const button = $("tab" + name);
+        if (!button) return;
+        const active = key === view;
+        button.classList.toggle("active", active);
+        button.setAttribute("aria-selected", String(active));
+    });
+
+    if (view === "proposals") switchMainTab("proposals");
+    if (view === "contracts") switchMainTab("contracts");
+}
+
 function switchMainTab(tab) {
+    const showProposals = tab === "proposals";
     const proposalsPanel = $("proposalsPanel");
     const contractsPanel = $("contractsPanel");
-
-    const proposalsTab = $("tabProposals");
-    const contractsTab = $("tabContracts");
-
-    // Não executa se a estrutura HTML estiver incompleta.
-    if (
-        !proposalsPanel ||
-        !contractsPanel ||
-        !proposalsTab ||
-        !contractsTab
-    ) {
-        console.warn("Não foram encontrados todos os elementos dos separadores.");
-        return;
-    }
-
-    const showProposals = tab === "proposals";
-
-    proposalsPanel.hidden = !showProposals;
-    contractsPanel.hidden = showProposals;
-
-    proposalsTab.classList.toggle("active", showProposals);
-    contractsTab.classList.toggle("active", !showProposals);
-
-    proposalsTab.setAttribute("aria-selected", String(showProposals));
-    contractsTab.setAttribute("aria-selected", String(!showProposals));
+    if (proposalsPanel) proposalsPanel.hidden = !showProposals;
+    if (contractsPanel) contractsPanel.hidden = showProposals;
 }
 
-if ($("tabProposals")) {
-    $("tabProposals").addEventListener("click", () => {
-        switchMainTab("proposals");
-    });
-}
+[
+    ["tabDashboard", "dashboard"],
+    ["tabProposals", "proposals"],
+    ["tabContracts", "contracts"],
+    ["tabSettings", "settings"],
+    ["startProposal", "proposals"],
+    ["startContract", "contracts"]
+].forEach(([id, view]) => {
+    const button = $(id);
+    if (button) button.addEventListener("click", () => switchWorkspace(view));
+});
 
-if ($("tabContracts")) {
-    $("tabContracts").addEventListener("click", () => {
-        switchMainTab("contracts");
-    });
-}
+// Inicia no dashboard; os dados dos módulos continuam a ser restaurados em segundo plano.
+switchWorkspace("dashboard");
 
 
 /* ============================================================

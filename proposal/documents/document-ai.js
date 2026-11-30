@@ -45,6 +45,153 @@
     let extractedDocument = null;
     let isExtracting = false;
     let initialized = false;
+    const typeOverrides = new Map();
+    const documentStates = new Map();
+
+    const DOCUMENT_TYPES = [
+        ["auto", "Identificação automática"],
+        ["certificate", "Certidão Permanente"],
+        ["dua", "DUA"],
+        ["iban", "Comprovativo de IBAN"],
+        ["unknown", "Documento genérico"]
+    ];
+
+    function documentIcon(kind) {
+        const paths = {
+            certificate: '<path d="M3 21h18"/><path d="M5 21V5l7-2 7 2v16"/><path d="M9 9h6M9 13h6"/>',
+            dua: '<path d="M5 17h14l1-5-2-5H6l-2 5 1 5Z"/><path d="M7 17v2m10-2v2M7 12h10"/><circle cx="7.5" cy="16" r="1"/><circle cx="16.5" cy="16" r="1"/>',
+            iban: '<path d="m3 10 9-7 9 7"/><path d="M4 10h16M6 10v9m4-9v9m4-9v9m4-9v9M3 21h18"/>',
+            unknown: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8m-8 4h8"/>'
+        };
+        const path = paths[kind] || paths.unknown;
+        return `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${path}</svg>`;
+    }
+
+    function renderDocumentList() {
+        const host = $("aiDocumentList");
+        if (!host) return;
+        host.replaceChildren();
+
+        selectedFiles.forEach((file, index) => {
+            const state = documentStates.get(file) || { status: "pending", label: "A aguardar processamento" };
+            const detected = state.kind || typeOverrides.get(file) || "auto";
+            const card = document.createElement("article");
+            card.className = "document-card";
+            card.dataset.state = state.status;
+
+            const icon = document.createElement("span");
+            icon.className = `document-type-icon type-${detected}`;
+            icon.innerHTML = documentIcon(detected);
+
+            const details = document.createElement("div");
+            details.className = "document-card-details";
+            const name = document.createElement("strong");
+            name.className = "document-file-name";
+            name.textContent = file.name;
+            const meta = document.createElement("span");
+            meta.className = "document-file-meta";
+            meta.textContent = `${(file.size / 1024 / 1024).toFixed(2)} MB · ${state.label}`;
+            details.append(name, meta);
+
+            const select = document.createElement("select");
+            select.className = "document-type-select";
+            select.setAttribute("aria-label", `Tipo do documento ${file.name}`);
+            DOCUMENT_TYPES.forEach(([value, label]) => {
+                const option = document.createElement("option");
+                option.value = value;
+                option.textContent = label;
+                select.append(option);
+            });
+            select.value = typeOverrides.get(file) || "auto";
+            select.disabled = isExtracting;
+            select.addEventListener("change", () => {
+                if (select.value === "auto") typeOverrides.delete(file);
+                else typeOverrides.set(file, select.value);
+                documentStates.set(file, { status: "pending", label: "Pronto para análise" });
+                renderDocumentList();
+            });
+
+            const actions = document.createElement("div");
+            actions.className = "document-card-actions";
+
+            const preview = document.createElement("button");
+            preview.type = "button";
+            preview.className = "document-action";
+            preview.textContent = "Ver original";
+            preview.disabled = isExtracting;
+            preview.addEventListener("click", () => {
+                const url = URL.createObjectURL(file);
+                window.open(url, "_blank", "noopener");
+                window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+            });
+
+            const replace = document.createElement("button");
+            replace.type = "button";
+            replace.className = "document-action";
+            replace.textContent = "Substituir";
+            replace.disabled = isExtracting;
+            replace.addEventListener("click", () => {
+                const picker = document.createElement("input");
+                picker.type = "file";
+                picker.accept = ".pdf,.docx,.txt,.png,.jpg,.jpeg,.webp,.tif,.tiff,.bmp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,image/*";
+                picker.addEventListener("change", () => {
+                    const replacement = picker.files?.[0];
+                    if (!replacement) return;
+                    if (!isSupportedFile(replacement) || !replacement.size || replacement.size > MAX_FILE_SIZE) {
+                        setStatus("O ficheiro de substituição é inválido ou excede 25 MB.", true);
+                        return;
+                    }
+                    const position = selectedFiles.indexOf(file);
+                    if (position < 0) return;
+                    selectedFiles[position] = replacement;
+                    typeOverrides.delete(file);
+                    documentStates.delete(file);
+                    documentStates.set(replacement, { status: "pending", label: "A aguardar processamento" });
+                    syncFileInput();
+                    renderDocumentList();
+                    updateDocumentSelectionStatus();
+                });
+                picker.click();
+            });
+
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.className = "document-action document-remove";
+            remove.textContent = "Remover";
+            remove.title = `Remover ${file.name}`;
+            remove.disabled = isExtracting;
+            remove.addEventListener("click", () => {
+                selectedFiles = selectedFiles.filter(item => item !== file);
+                typeOverrides.delete(file);
+                documentStates.delete(file);
+                syncFileInput();
+                renderDocumentList();
+                updateDocumentSelectionStatus();
+            });
+
+            actions.append(preview, replace, remove);
+            card.append(icon, details, select, actions);
+            host.append(card);
+        });
+    }
+
+    function syncFileInput() {
+        const input = $("aiDocumentFile");
+        if (!input || typeof DataTransfer === "undefined") return;
+        const transfer = new DataTransfer();
+        selectedFiles.forEach(file => transfer.items.add(file));
+        input.files = transfer.files;
+    }
+
+    function updateDocumentSelectionStatus() {
+        const button = $("aiExtractDocument");
+        if (button) button.disabled = !selectedFiles.length || isExtracting;
+        const selected = $("aiSelectedFiles");
+        if (selected) selected.textContent = selectedFiles.length
+            ? `${selectedFiles.length} documento(s) na sessão`
+            : "";
+        if (!selectedFiles.length) setStatus("Seleciona ou arrasta documentos para começar.");
+    }
 
     // Cache da biblioteca PDF.js.
     let pdfjsPromise = null;
@@ -999,11 +1146,6 @@
     }
 
     function sendDuaText(text, metadata) {
-                console.log(
-            "[Cartrack DUA] TEXTO OCR BRUTO:",
-            metadata.fileName,
-            text
-        );
         root.dispatchEvent(
             new CustomEvent("ct:dua-extracted", {
                 detail: {
@@ -1036,9 +1178,9 @@
             for (let index = 0; index < selectedFiles.length; index++) {
                 const file = selectedFiles[index];
 
-                setStatus(
-                    `A analisar ${index + 1} de ${selectedFiles.length}: ${file.name}`
-                );
+                documentStates.set(file, { status: "processing", label: "A identificar documento" });
+                renderDocumentList();
+                setStatus(`A analisar ${index + 1} de ${selectedFiles.length}: ${file.name}`);
 
                 try {
                     const result = await extractDocument(file);
@@ -1048,30 +1190,27 @@
                         throw new Error("Não foi encontrado texto.");
                     }
 
-                    let kind = classifyDocument(text, file.name);
-
-                    // Só os DUA em PDF passam pela segunda leitura por recortes.
-                    // A Certidão Permanente e os restantes documentos mantêm o fluxo original.
+                    let kind = typeOverrides.get(file) || classifyDocument(text, file.name);
                     const isPdf =
                         getExtension(file) === "pdf" ||
                         getFileType(file) === "application/pdf";
 
-                    if (kind === "dua" && isPdf) {
+                    // Se a primeira leitura não identificar o documento, tenta a leitura
+                    // por zonas antes de o classificar como desconhecido.
+                    if (isPdf && (kind === "dua" || kind === "unknown")) {
                         try {
-                            setStatus(
-                                `A melhorar a leitura dos campos do DUA: ${file.name}…`
-                            );
-
-                            text = await extractDuaPdfCrops(file, text);
-                            kind = "dua";
-
+                            documentStates.set(file, { status: "processing", kind, label: "A melhorar a leitura do PDF" });
+                            renderDocumentList();
+                            setStatus(`A melhorar a leitura do documento: ${file.name}`);
+                            const croppedText = await extractDuaPdfCrops(file, text);
+                            if (croppedText) text = croppedText;
+                            if (!typeOverrides.has(file)) kind = classifyDocument(text, file.name);
                         } catch (cropError) {
-                            console.warn(
-                                "[Cartrack DUA OCR] A leitura por recortes falhou; será utilizado o OCR integral:",
-                                cropError
-                            );
+                            // Mantém a extração integral quando os recortes não estão disponíveis.
                         }
                     }
+
+                    if (typeOverrides.has(file)) kind = typeOverrides.get(file);
 
                     const metadata = {
                         fileName: file.name,
@@ -1083,6 +1222,9 @@
                         extractedAt: new Date().toISOString()
                     };
 
+                    documentStates.set(file, { status: "processing", kind, label: "A extrair e validar dados" });
+                    renderDocumentList();
+
                     if (kind === "certificate") {
                         sendTextToFieldExtractor(text, metadata);
                         certificates++;
@@ -1091,10 +1233,22 @@
                         duas++;
                     } else {
                         unknown++;
-                        errors.push(`${file.name}: tipo de documento não identificado`);
+                        errors.push(kind === "iban"
+                            ? `${file.name}: comprovativo de IBAN identificado, mas a extração bancária ainda não está implementada`
+                            : `${file.name}: tipo de documento não identificado`);
                     }
 
                     extractedDocument = metadata;
+                    documentStates.set(file, {
+                        status: kind === "unknown" || kind === "iban" ? "review" : "success",
+                        kind,
+                        label: kind === "iban"
+                            ? "Tipo identificado; extração bancária ainda não disponível"
+                            : kind === "unknown"
+                                ? "Necessita de identificação manual"
+                                : "Processado — confirme os dados"
+                    });
+                    renderDocumentList();
 
                 } catch (error) {
                     console.error(
@@ -1102,6 +1256,8 @@
                         error
                     );
                     errors.push(`${file.name}: ${error?.message || "erro de leitura"}`);
+                    documentStates.set(file, { status: "error", label: "Erro de leitura" });
+                    renderDocumentList();
                 }
             }
 
@@ -1120,9 +1276,10 @@
             isExtracting = false;
             if (button) {
                 button.disabled = !selectedFiles.length;
-                button.textContent = "Analisar documentos selecionados";
+                button.textContent = "Voltar a analisar documentos";
             }
             if (input) input.disabled = false;
+            renderDocumentList();
         }
     }
 
@@ -1133,89 +1290,78 @@
     function clearDocument() {
         const input = $("aiDocumentFile");
         const button = $("aiExtractDocument");
-
         selectedFiles = [];
         extractedDocument = null;
-
+        typeOverrides.clear();
+        documentStates.clear();
         if (input) input.value = "";
         if (button) button.disabled = true;
-        const selected = $("aiSelectedFiles");
-        if (selected) selected.textContent = "";
-
+        renderDocumentList();
+        updateDocumentSelectionStatus();
         setStatus("Documentos removidos da sessão.");
+    }
+
+    function addFiles(files) {
+        const incoming = Array.from(files || []);
+        const invalid = incoming.find(file =>
+            file.size === 0 || file.size > MAX_FILE_SIZE || !isSupportedFile(file)
+        );
+        if (invalid) {
+            setStatus(
+                `${invalid.name}: ${invalid.size === 0 ? "O ficheiro está vazio." : invalid.size > MAX_FILE_SIZE ? "Excede o limite de 25 MB." : "Formato não suportado."}`,
+                true
+            );
+            return;
+        }
+
+        const known = new Set(selectedFiles.map(file => `${file.name}:${file.size}:${file.lastModified}`));
+        incoming.forEach(file => {
+            const key = `${file.name}:${file.size}:${file.lastModified}`;
+            if (!known.has(key)) {
+                selectedFiles.push(file);
+                documentStates.set(file, { status: "pending", label: "A aguardar processamento" });
+                known.add(key);
+            }
+        });
+        syncFileInput();
+        renderDocumentList();
+        updateDocumentSelectionStatus();
+        if (selectedFiles.length) setStatus(`${selectedFiles.length} documento(s) pronto(s). Inicia a análise quando estiveres preparado.`);
     }
 
     function initialize() {
         if (initialized) return;
-
         const input = $("aiDocumentFile");
         const button = $("aiExtractDocument");
-
+        const dropzone = input?.closest(".document-picker");
         if (!input) return;
 
         initialized = true;
         if (button) button.disabled = true;
 
-        input.addEventListener("change", () => {
-            const files = Array.from(input.files || []);
-            selectedFiles = [];
-            extractedDocument = null;
+        input.addEventListener("change", () => addFiles(input.files));
 
-            if (!files.length) {
-                if (button) button.disabled = true;
-                const selected = $("aiSelectedFiles");
-                if (selected) selected.textContent = "";
-                setStatus("Seleciona os documentos para começar.");
-                return;
-            }
-
-            const invalid = files.find(file =>
-                file.size === 0 ||
-                file.size > MAX_FILE_SIZE ||
-                !isSupportedFile(file)
-            );
-
-            if (invalid) {
-                input.value = "";
-                if (button) button.disabled = true;
-
-                const selected = $("aiSelectedFiles");
-                if (selected) selected.textContent = "";
-
-                const reason = invalid.size === 0
-                    ? "O ficheiro está vazio."
-                    : invalid.size > MAX_FILE_SIZE
-                        ? "O ficheiro excede o limite de 25 MB."
-                        : "Formato não suportado.";
-
-                setStatus(`${invalid.name}: ${reason}`, true);
-                return;
-            }
-
-            selectedFiles = files;
-            if (button) button.disabled = false;
-
-            const selected = $("aiSelectedFiles");
-            if (selected) {
-                const names = files.map(file => file.name).join(" · ");
-                selected.textContent = `${files.length} ficheiro(s): ${names}`;
-            }
-
-            setStatus(`${files.length} ficheiro(s) selecionado(s). A análise vai começar automaticamente…`);
-            runExtraction();
-        });
+        if (dropzone) {
+            ["dragenter", "dragover"].forEach(type => dropzone.addEventListener(type, event => {
+                event.preventDefault();
+                dropzone.classList.add("is-dragover");
+            }));
+            ["dragleave", "drop"].forEach(type => dropzone.addEventListener(type, event => {
+                event.preventDefault();
+                dropzone.classList.remove("is-dragover");
+            }));
+            dropzone.addEventListener("drop", event => addFiles(event.dataTransfer?.files));
+        }
 
         if (button) button.addEventListener("click", runExtraction);
 
         root.CTDocumentAI = {
-            getExtractedDocument: () =>
-                extractedDocument ? { ...extractedDocument } : null,
-
+            getExtractedDocument: () => extractedDocument ? { ...extractedDocument } : null,
             recognizeImageText,
-            processFiles: files => Promise.all(
-                Array.from(files || []).map(extractDocument)
-            ),
-            clear: clearDocument
+            processFiles: files => Promise.all(Array.from(files || []).map(extractDocument)),
+            clear: clearDocument,
+            getSelectedFiles: () => selectedFiles.map(file => ({ name: file.name, size: file.size })),
+            analyze: runExtraction
         };
     }
 

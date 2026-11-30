@@ -554,15 +554,6 @@
                 currentCandidates
             );
 
-            console.log(
-                "[Cartrack Document AI] Dados identificados:",
-                currentCandidates
-            );
-
-            console.log(
-                "[Cartrack Document AI] Resultado do preenchimento:",
-                result
-            );
 
             const status = $("aiDocumentStatus");
 

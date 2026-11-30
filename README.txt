@@ -1,4 +1,4 @@
-# CARTRACK PROPOSAL GENERATOR — v1.9.0
+# CARTRACK DOCUMENT WORKSPACE — v2.0.0
 
 ## INSTALAÇÃO / ATUALIZAÇÃO
 
@@ -66,3 +66,27 @@
 ## PRIVACIDADE
 
 Os dados das propostas e a configuração da assinatura continuam guardados localmente no Chrome, através do armazenamento local da extensão.
+
+## ALTERAÇÕES v2.0.0 — WORKSPACE E EXPERIÊNCIA DOCUMENTAL
+
+- Adicionado dashboard inicial com atalhos para nova proposta e novo contrato.
+- Navegação reorganizada em Início, Propostas, Contratos e Configurações.
+- Mantidos os fluxos existentes de propostas, importação do CRM, templates Word e pré-visualização.
+- Upload de documentos passa a aceitar seleção múltipla e arrastar/largar.
+- A análise documental passa a ser iniciada explicitamente pelo utilizador, em vez de arrancar automaticamente ao selecionar ficheiros.
+- Criada lista de documentos com estado individual, classificação manual, substituição, remoção e abertura do original.
+- Mantida a extração local existente para Certidão Permanente e DUA.
+- A leitura por recortes de PDFs é agora tentada também quando a classificação inicial não é conclusiva.
+- Removidos logs que expunham o texto OCR e os campos extraídos da Certidão Permanente.
+- Não foram adicionadas permissões novas ao Manifest V3.
+
+## LIMITAÇÕES CONHECIDAS DA VERSÃO 2.0.0
+
+- O comprovativo de IBAN pode ser identificado manualmente na lista, mas a extração automática de titular/IBAN/banco ainda não existe.
+- O módulo de contratos existente contém um registo e um gerador PDF parcialmente preparados, mas não está ligado à interface. O esquema de campos atual não corresponde integralmente aos campos reais do PDF. Por segurança, esta atualização não ativa uma geração de contratos que poderia preencher campos errados.
+- O template de contrato fornecido é PDF editável; não existe neste pacote um template Word de contrato.
+- A revisão de dados ainda utiliza os campos existentes no formulário do contrato. Não existe ainda um painel unificado de proveniência por campo, comparação entre documentos, nem destaque das zonas de origem.
+- A extensão continua a utilizar o Chrome Side Panel; não foi criada uma página workspace separada.
+- O dashboard mostra o estado dos módulos, não um histórico persistente de processos individuais.
+
+Os documentos selecionados são processados localmente pelo código da extensão. A lista e os estados dos ficheiros permanecem em memória durante a sessão; os bytes dos documentos não são guardados no chrome.storage.local.
